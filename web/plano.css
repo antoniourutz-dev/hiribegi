@@ -24,3 +24,4 @@ header [data-a="cloud"]{border:1px solid #6f9c8b;color:#e3fcf0}header [data-a="c
 @media(max-width:415px){header:has([data-a="back"]) .logo{display:none}header:has([data-a="back"]){justify-content:space-between}header:has([data-a="back"]) button{padding:6px}header [data-a="cloud"]{max-width:118px}#cloudName{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}}
 @media(max-width:345px){header [data-a="cloud"] svg{display:none}nav button{font-size:9px;flex-basis:42px}}
 @media(max-height:550px) and (max-width:860px){.layout:not(.scene) #mini:not([hidden]){top:160px;width:114px;height:86px}}
+#cloudPanel[aria-busy] #cloudError{color:#145c4e;font-weight:650}#cloudPanel[aria-busy]{cursor:progress}

@@ -44,6 +44,32 @@ function hbRecalc(){
  for(const f of project.items)fitItem(f)
 }
 
+function hbLook(r){
+ const poly=r.customPoly,lines=ringEdges(poly);
+ let best=-1,at=r.mark;
+ const clear=(x,y)=>insideRing(x,y,poly)&&clearPost(x,y,.16);
+ if(!clear(...at)){
+  for(let i=1;i<15;i++)for(let j=1;j<15;j++){
+   const x=r.x+r.w*i/15,y=r.y+r.d*j/15;
+   if(!clear(x,y))continue;
+   const d=Math.min(...lines.map(e=>dSeg(x,y,e)));
+   if(d>best){best=d;at=[x,y]}
+  }
+ }
+ [eye.x,eye.y]=at;
+ let aim=null,score=0;
+ for(const e of edges){
+  if(e.A!==r&&e.B!==r)continue;
+  const [u,v]=e.hb.pos(e.it==='solid'?(e.a+e.b)/2:(e.start+e.end)/2);
+  const x=u-eye.x,y=v-eye.y;
+  let d=Math.hypot(x,y);
+  if(d<.2)continue;
+  for(let j=1;j<12;j++)if(!clear(eye.x+x*j/12,eye.y+y*j/12)){d*=j/12;break}
+  const weight=d*(e.it==='window'?1.5:e.it==='door'?1.35:1);
+  if(weight>score){score=weight;aim=Math.atan2(y,x)}
+ }
+ eye.yaw=aim??0
+}
 async function hbSketch(button){
  if(document.getElementById('hbDrawing'))return;
  if(UI('Studio').hidden)startStudio(chosen,'home',1,'B');
@@ -93,7 +119,7 @@ function hbPrepare(html){
   ["edge=edges.find(e=>e.axis==='h'?", "edge=edges.find(e=>e.hb?dSeg(a,b,[e.hb.pos(e.a),e.hb.pos(e.b)])<tol:e.axis==='h'?"],
   ["roomSet.find(r=>a>=r.x&&a<=r.x+r.w&&b>=r.y&&b<=r.y+r.d)","roomSet.find(r=>r.customPoly?insideRing(a,b,r.customPoly):a>=r.x&&a<=r.x+r.w&&b>=r.y&&b<=r.y+r.d)"],
   ["let [u,v]=e.axis==='h'?[x,y]:[y,x];","let [u,v]=e.hb?e.hb.inv(x,y):e.axis==='h'?[x,y]:[y,x];"],
-  ["if(!clearPost(eye.x,eye.y,.16))","if(r.customPoly||!clearPost(eye.x,eye.y,.16))"],
+  ["if(!clearPost(eye.x,eye.y,.16))","if(r.customPoly)return hbLook(r);if(!clearPost(eye.x,eye.y,.16))"],
   ["let target=door?(door.axis","let target=door?.hb?door.hb.pos((door.start+door.end)/2):door?(door.axis"],
   ["let path=(u,v)=>{c.beginPath();if(e.axis==='h')","let path=(u,v)=>{c.beginPath();if(e.hb){c.moveTo(...e.hb.pos(u));c.lineTo(...e.hb.pos(v))}else if(e.axis==='h')"],
   ["roomSet.find(a=>eye.x>=a.x", "roomSet.find(a=>a.customPoly?insideRing(eye.x,eye.y,a.customPoly):eye.x>=a.x"],

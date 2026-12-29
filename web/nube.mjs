@@ -2,7 +2,7 @@ import {compute,cleanSketch} from './trazo.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,k=>'&#'+k.charCodeAt(0)+';');
 async function request(path,data){
- const r=await fetch(path,{method:data?'POST':'GET',headers:{'X-Vitoria':'radar','Content-Type':'application/json'},cache:'no-store',credentials:'same-origin',body:data?JSON.stringify(data):undefined});
+ const r=await fetch(path,{method:data?'POST':'GET',headers:{'X-Vitoria':'radar','Content-Type':'application/json'},cache:'no-store',signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(35000):undefined,credentials:'same-origin',body:data?JSON.stringify(data):undefined});
  const body=await r.json().catch(()=>({}));
  if(!r.ok)throw Object.assign(Error(body.error||(r.status===401?'Abre tu espacio privado.':'No se pudo completar la operación.')), {status:r.status});
  return body
@@ -17,6 +17,7 @@ export function projects({root,read,openProject,title,alert,standalone}){
  };
  function failure(error){
   if(error.status===401&&modal.open)return login();
+  if(error.name==='TimeoutError'||error instanceof TypeError)error=Error('No hay respuesta de la nube. El borrador sigue en este navegador. Comprueba la lista antes de volver a guardar.');
   if(modal.open)$('cloudError').textContent=error.message||'Inténtalo de nuevo.';
   else alert(error.message)
  }
@@ -44,7 +45,7 @@ export function projects({root,read,openProject,title,alert,standalone}){
   display(`<p>Espacio privado · Supabase</p>
    ${closed?`<label>Nombre del proyecto<input id="projectName" maxlength="90" value="${esc(current?.nombre||title||'Mi vivienda')}"></label>
    <div class="row">${ready?'<button data-c="sync" class="hot">Guardar cambios</button>':''}<button data-c="create" class="${ready?'':'hot'}">${current?'Guardar una copia':'Guardar en Supabase'}</button></div>
-   <p class="cloudNote">${current?.conflict?'Hay otra versión. Guarda una copia o vuelve a abrir el proyecto.':'Tras guardar o abrir un proyecto, los cambios se sincronizan mientras lo editas aquí. Se guarda el plano, sin la dirección ni los datos del atlas.'}</p>`:'<p>Cierra el contorno para guardar un proyecto.</p>'}
+   <p class="cloudNote">${current?.conflict?'Hay otra versión. Guarda una copia o vuelve a abrir el proyecto.':'El plano se sincroniza mientras lo editas. Si recargas o cambias de dispositivo, vuelve a abrirlo aquí. La sincronización incluye las estancias, los pilares y los huecos.'}</p>`:'<p>Cierra el contorno para guardar un proyecto.</p>'}
    <h3>Planos guardados</h3>
    ${data.items.map(o=>`<button data-c="load" data-id="${esc(o.id)}" class="project"><strong>${esc(o.nombre)}</strong><small>${new Date(o.actualizado).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'})} · v${o.revision}</small></button>`).join('')||'<p>Aún no hay planos guardados.</p>'}
    <div class="row">${page?'<button data-c="prev">Anterior</button>':''}${data.more?'<button data-c="next">Siguiente</button>':''}</div>
@@ -112,9 +113,19 @@ export function projects({root,read,openProject,title,alert,standalone}){
  }
  modal.addEventListener('click',async e=>{
   const b=e.target.closest('button[data-c]');if(!b)return;
-  const buttons=[...modal.querySelectorAll('button')];buttons.forEach(o=>o.disabled=true);
-  try{await action(b)}catch(e){failure(e)}finally{buttons.forEach(o=>o.disabled=false)}
+  const buttons=[...modal.querySelectorAll('button,input')];buttons.forEach(o=>o.disabled=true);
+  const state=$('cloudError');
+  const message={create:'Guardando el plano…',sync:'Guardando los cambios…',load:'Abriendo el plano…',exit:'Cerrando sesión…'}[b.dataset.c];
+  if(message){
+   modal.setAttribute('aria-busy','true');state.textContent=message;
+  }
+  try{await action(b)}catch(e){failure(e)}finally{
+   modal.removeAttribute('aria-busy');
+   if(message&&state.textContent===message)state.textContent='';
+   buttons.forEach(o=>o.disabled=false)
+  }
  });
+ modal.addEventListener('cancel',e=>{if(modal.hasAttribute('aria-busy'))e.preventDefault()});
  const flush=()=>{if(current)sync(current).catch(()=>{})};
  const leave=e=>{if(current&&(current.pending||current.sending)){flush();e.preventDefault();e.returnValue=true}};
  document.addEventListener('visibilitychange',flush);window.addEventListener('beforeunload',leave);

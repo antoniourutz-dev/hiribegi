@@ -55,11 +55,16 @@ function ringTest(r,closed){
  }
 }
 function labelPoint(poly){
- const b=bounds(poly),mid=[b.x+b.w/2,b.y+b.d/2];if(inside(poly,mid))return mid;
- let best=-1,res=mid;const edges=segments(poly).map(([a,b])=>line(a,b));
+ const b=bounds(poly),mid=[b.x+b.w/2,b.y+b.d/2];
+ // Sitúa el rótulo y la cámara lejos de las paredes de un chaflán o de un tabique oblicuo.
+ const edges=segments(poly).filter(([a,b])=>dist(a,b)>1e-8).map(([a,b])=>line(a,b));
+ const margin=p=>edges.reduce((m,e)=>Math.min(m,near(e,p).dist),Infinity);
+ let best=inside(poly,mid)?margin(mid):-1,res=mid;
+ if(best>=Math.min(b.w,b.d)*.39)return mid;
  for(let i=1;i<12;i++)for(let j=1;j<12;j++){
   const p=[b.x+b.w*i/12,b.y+b.d*j/12];if(!inside(poly,p))continue;
-  const d=nearest(edges,p).dist;if(d>best){best=d;res=p}
+  const score=margin(p)-dist(mid,p)*.07;
+  if(score>best){best=score;res=p}
  }return res
 }
 export function compute(p){
@@ -164,6 +169,8 @@ export function adjustWall(p,n,info,a,b){
   const k=(h.p[0]-a[0])*edge.u+(h.p[1]-a[1])*edge.v;
   p.holes[h.i].p=point(edge,k)
  }
+ // La primera estancia de una división horizontal corresponde al lado superior.
+ if(n.axis==='y')[a,b]=[b,a];
  angled(n,info.box,a,b)
 }
 export function cleanSketch(p){

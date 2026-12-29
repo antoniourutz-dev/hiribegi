@@ -94,6 +94,8 @@ export function mount(host,ctx=null){
    if(Math.abs(b[0]-a[0])<.0001||Math.abs(b[1]-a[1])<.0001){
     const v=b[0]===a[0];divide(n,r,v,a[v?0:1])
    }else splitLine(n,r,a,b)
+  }else if(axis==='a'&&angle%90===0){
+   divide(n,r,angle===90,a[angle===90?0:1])
   }else if(axis==='a'){
    const t=angle*Math.PI/180;splitLine(n,r,a,[a[0]+Math.cos(t),a[1]+Math.sin(t)])
   }else divide(n,r,axis==='x',a[axis==='x'?0:1]);
