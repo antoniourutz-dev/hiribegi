@@ -10,7 +10,17 @@ El atlas y sus anexos se sirven desde el almacén privado de Supabase a través 
 
 ## Dibujar una vivienda
 
-[Dibujar plano](https://hiribegi.vercel.app/plano) funciona sin iniciar sesión. Pulsa **Nuevo** y marca las esquinas o usa **A mano** y traza el perímetro de una vez. Termina cerca del inicio. Ajusta el suavizado y revisa la propuesta antes de pulsar **Usar contorno**. Corrige las cotas con una medida conocida. La corrección es geométrica y solo interpreta el perímetro.
+[Dibujar plano](https://hiribegi.vercel.app/plano) funciona sin iniciar sesión. Pulsa **Nuevo** y marca las esquinas o usa **A mano** y traza el perímetro de una vez. Termina cerca del inicio. Ajusta el suavizado y revisa la propuesta antes de pulsar **Usar contorno**. Corrige las cotas con una medida conocida. Al aceptar el contorno se activa el dibujo interior. En un plano comenzado, pulsa **Interior a mano**.
+
+Dibuja los tabiques de uno en uno. El reconocimiento geométrico prolonga las líneas hasta las paredes de cada estancia. Una raya corta sobre una fachada indica una ventana. Para las puertas, dibuja el arco sobre una pared o deja un espacio entre dos trazos consecutivos alineados. Usa los modos manuales para marcar el tipo antes del trazo. Cada trazo válido se puede deshacer. El uso de cada habitación se propone por tamaño, ventanas y conexiones. Corrígelo en la lista antes de aceptar. No se interpretan textos manuscritos ni muros curvos.
+
+## Reformas amuebladas
+
+[Reformas 3D](https://hiribegi.vercel.app/plano#reformas) genera tres vistas sobre el mismo perímetro. Prueba a retirar un tabique, separar un despacho, ajustar las divisiones o ampliar puertas. Si la planta no permite otras divisiones, las opciones restantes son de interiorismo y se identifican como tales. Se indican los pasos propuestos para comunicar estancias y las limitaciones detectadas. Las sugerencias requieren comprobar la estructura, instalaciones, recorridos y normativa.
+
+**Aparición mágica** anima las piezas por turnos. Puedes ocultarlas, repetir el efecto o desactivarlo. La preferencia de movimiento reducido del dispositivo tiene prioridad. Pulsa **Entrar en la vivienda** y arrastra para mirar. Usa WASD, las flechas o los mandos táctiles. La visita permite atravesar el mobiliario y limita el paso por paredes y pilares. Los botones de estancia permiten cambiar de habitación.
+
+**Usar propuesta** sustituye el borrador tras confirmar. La distribución y la paleta se guardan con el plano y el mobiliario se genera de nuevo al abrirlo. Si el proyecto ya está vinculado a Supabase, el cambio se sincroniza. Mientras comparas alternativas, el plano original queda intacto.
 
 Con **Tabique**, arrastra en cualquier dirección dentro de una estancia o introduce los grados desde la horizontal y toca un punto. El tabique llega de pared a pared. **Puerta** permite marcar entradas o pasos interiores y **Ventana** abre huecos en la fachada. Puedes repetir sobre un mismo tramo. En **Editar** puedes mover las esquinas y los huecos, girar tabiques, cambiar anchos, usos y nombres. La maqueta se actualiza al dibujar. **Ver 3D** permite ampliarla y cambiar la altura de corte.
 

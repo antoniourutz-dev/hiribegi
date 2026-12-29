@@ -69,6 +69,7 @@ function labelPoint(poly){
 }
 export function compute(p){
  check(p?.version===1&&typeof p.closed==='boolean'&&Array.isArray(p.ring)&&Array.isArray(p.holes)&&p.holes.length<=80&&Array.isArray(p.posts)&&p.posts.length<=24&&finite(p.h,1.9,5)&&finite(p.th,.06,.36));
+ check(p.ambiente===undefined||['natural','oliva','arcilla'].includes(p.ambiente));
  ringTest(p.ring,p.closed);
  const box=p.ring.length?bounds(p.ring):null,rooms=[],walls=[],cuts=[],ids=new Set(),a=area(p.ring);
  const g={box,rooms,walls,cuts,area:p.closed?a:0};
@@ -178,7 +179,7 @@ export function cleanSketch(p){
   if(!n.axis)return {id:n.id,kind:n.kind,name:n.name};
   return {id:n.id,axis:n.axis,...(n.axis==='a'?{a:n.a,b:n.b}:{t:n.t}),left:node(n.left),right:node(n.right)}
  }
- return {version:1,closed:true,ring:p.ring,tree:node(p.tree),holes:p.holes.map(({kind,p,width})=>({kind,p,width})),posts:p.posts,h:p.h,th:p.th}
+ return {version:1,...(p.ambiente?{ambiente:p.ambiente}:{}),closed:true,ring:p.ring,tree:node(p.tree),holes:p.holes.map(({kind,p,width})=>({kind,p,width})),posts:p.posts,h:p.h,th:p.th}
 }
 
 

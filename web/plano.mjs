@@ -1,3 +1,5 @@
+import {readStroke,uses} from './interior.mjs';
+import {gallery} from './galeria.mjs';
 import {projects} from './nube.mjs';
 import {infer} from './pulso.mjs';
 import {adjustWall,splitLine,names,colors,round,clamp,blank,rectangle,sample,dist,segments,near,nearest,line,point,inside,compute,check,divide,resize,studioProject} from './trazo.mjs';
@@ -44,7 +46,7 @@ export function mount(host,ctx=null){
  <div class="foot"><strong id="total"></strong><span id="count"></span><label><span>Cuadrícula</span><select id="snap" aria-label="Ajuste de cuadrícula"><option value=".05">5 cm</option><option value=".1" selected>10 cm</option><option value=".25">25 cm</option><option value=".5">50 cm</option></select></label></div></div>
  <aside id="side"><div class="state"><strong id="title"></strong><span id="example" class="example">Ejemplo</span></div>
  <div id="mini"><canvas id="canvas" aria-label="Maqueta 3D interactiva"></canvas><div class="eyebrow">3D en vivo</div>${button('scene','Ampliar ↗','')}</div>
- <div id="apply"></div><div id="info"></div><div id="rooms"></div>
+ <div id="intelligence"></div><div id="apply"></div><div id="info"></div><div id="rooms"></div>
  <div class="rule"></div>
  <div id="extras">${button('sample','Probar el ejemplo en L')}</div>
  <p class="local">Boceto orientativo entre ejes. Guardado local en este navegador. Usa Proyectos para continuar en otro dispositivo. <a href="/licencias.txt" target="_blank" rel="noopener">Licencias</a></p></aside>
@@ -55,6 +57,34 @@ export function mount(host,ctx=null){
  p=load(key);if(!p){p=ctx?blank():sample();example=!ctx}
  g=compute(p);tool=p.closed?'select':'draw';
  const shared=ctx&&load(baseKey)?.closed;
+ let gesture='auto',lastStroke=null,strokeInfo='',predicted=new Map(),drawing=[];
+ function guess(){
+  const o=uses(p);
+  predicted=new Map(compute(o.p).rooms.map(r=>[r.n.id,r.n]));
+  return o
+ }
+ function finishStroke(){
+  const pts=drawing;drawing=[];
+  const result=readStroke(p,pts,gesture,unit(),lastStroke);
+  commit(result.p,()=>{
+   tool='inside';lastStroke=result.last;strokeInfo=result.summary;gesture='auto'
+  });
+  $('side').scrollTop=0
+ }
+ const interiorPanel=()=>{
+  const o=guess();
+  const mode=(key,label)=>button('mode:'+key,label,gesture===key?'active':'');
+  return `<div class="iTools"><h2>Interior a mano alzada</h2>
+  <div class="inkModes">${mode('auto','Auto')+mode('wall','Tabique')+mode('door','Puerta')+mode('window','Ventana')}</div>
+  <div class="legend"><span><svg viewBox="0 0 42 23"><path d="M2 19L39 4"/></svg>Línea</span>
+  <span><svg viewBox="0 0 42 23"><path d="M2 20H39M10 20V3Q27 3 27 20"/></svg>Arco</span>
+  <span><svg viewBox="0 0 42 23"><path d="M2 14H40M10 9H31"/></svg>Raya</span></div>
+  <p>Traza un tabique, un arco de puerta o una raya corta sobre la fachada para una ventana. Si dudas, elige el tipo antes del trazo.</p>
+  ${strokeInfo?'<div class="recognition">'+esc(strokeInfo)+'</div>':''}
+  <h3>Usos sugeridos</h3><p>Según tamaño, accesos y ventanas. Corrige cada uso en la lista antes de generar propuestas.</p>
+  ${o.suggested.length?button('adopt','Aceptar usos sugeridos','wide light'):''}
+  ${button('select','Terminar dibujo','wide')}</div>`
+ };
  let ink=[],proposal=null,smooth=5,preview=0,liveDirty=false,liveAt=0,latest=null,angle=90;
  const cloud=projects({root,read:()=>p,openProject:(n,accept)=>replace(n,false,accept),title:'Mi vivienda',alert:warn,standalone:!ctx});
  function stopLive(){
@@ -69,7 +99,7 @@ export function mount(host,ctx=null){
    try{
     const next=latest(),info=compute(next);
     if(!next.closed)return;
-    $('mini').hidden=false;view.build(next,info);liveDirty=true
+    $('mini').hidden=false;view.build(next,info,[]);liveDirty=true
    }catch{if(liveDirty)stopLive()}
   },Math.max(0,55-(performance.now()-liveAt)))
  }
@@ -152,6 +182,7 @@ export function mount(host,ctx=null){
   clearTimeout(toast);$('tip').classList.remove('warn');
   $('tip').textContent=scene?'Arrastra para girar y usa + o − para acercarte.':({
    select:example?'Ejemplo editable. Pulsa «Nuevo» para dibujar tu casa.':'Selecciona una estancia, un tabique o una esquina.',
+   inside:gesture==='auto'?'Línea para tabique · Arco para puerta · Raya en fachada para ventana':({wall:'Traza una línea por la estancia.',door:'Marca el ancho de la puerta sobre la pared.',window:'Marca la ventana sobre la fachada.'})[gesture],
    ink:proposal?'Revisa el contorno verde antes de aplicarlo.':'Dibuja el perímetro de una sola vez. Termina cerca del inicio.',
    draw:p.closed?'Arrastra una esquina o toca un lado para añadir otro punto.':p.ring.length?'Marca otra esquina o toca la primera para cerrar.':'Toca la cuadrícula para empezar el perímetro.',
    wall:'Arrastra en cualquier dirección o toca para usar el ángulo elegido.',
@@ -163,13 +194,13 @@ export function mount(host,ctx=null){
   past.push({p,example});if(past.length>70)past.shift();future=[]
  }
  function commit(next,after,reset=false){
-  const calc=compute(next);clearInk();historyPut();p=next;g=calc;example=false;
+  const calc=compute(next);clearInk();historyPut();lastStroke=null;strokeInfo="";p=next;g=calc;example=false;
   sel=null;ghost=null;temp=null;if(reset){zoom=1;offset=[0,0];tool=p.closed?'select':'draw';scene=false;view.reset()}
   after?.();refresh();save()
  }
  function undo(redo=false){
-  const a=redo?future:past;if(!a.length)return;clearInk();
-  (redo?past:future).push({p,example});({p,example}=a.pop());g=compute(p);sel=ghost=temp=null;tool=p.closed?'select':'draw';if(!p.closed)scene=false;
+  const a=redo?future:past;if(!a.length)return;clearInk();lastStroke=null;strokeInfo="";
+  (redo?past:future).push({p,example});({p,example}=a.pop());g=compute(p);sel=ghost=temp=null;tool=p.closed?(tool==='inside'?'inside':'select'):'draw';if(!p.closed)scene=false;
   zoom=1;offset=[0,0];refresh();save()
  }
  function safe(fn){try{fn()}catch(err){temp=null;ghost=null;stopLive();paint();panel();warn(err.message||'Revisa el dibujo e inténtalo de nuevo.')}}
@@ -206,8 +237,9 @@ export function mount(host,ctx=null){
    }
    art.innerHTML=html;return
   }
+  const label=r=>tool==='inside'&&predicted.has(r.n.id)?predicted.get(r.n.id):r.n;
   if(p.closed){
-   for(const r of g.rooms)html+=`<path d="${path(r.poly)}Z" fill="${selectedRoom()===r?'#bcebd7':colors[r.n.kind]}" />`;
+   for(const r of g.rooms)html+=`<path d="${path(r.poly)}Z" fill="${selectedRoom()===r?'#bcebd7':colors[label(r).kind]}" />`;
    for(const e of g.walls){
     const t=Math.max(px*3,p.th+(e.s?0:.05)),chosen=sel?.type==='cut'&&e.split?.n.id===sel.id;
     html+=stroke(e.a,e.b,chosen?'#da8131':'#284740',t,'stroke-linecap="square"')
@@ -225,8 +257,8 @@ export function mount(host,ctx=null){
    }
    for(const [i,[a,b,t]] of p.posts.entries())html+=`<rect x="${a-t/2}" y="${b-t/2}" width="${t}" height="${t}" fill="${sel?.type==='post'&&sel.id===i?'#dd8338':'#8c6247'}" stroke="#fffcf6" stroke-width="${px}"/>`;
    for(const [i,r] of g.rooms.entries()){
-    let [a,b]=r.at,fs=clamp(s*.26,10,14),wide=(r.n.name.length*.56+1)*fs<r.w*s;
-    html+=text(a,b-(wide?8*px:0),wide?r.n.name:i+1,fs,'#233e35',680);
+    let [a,b]=r.at,fs=clamp(s*.26,10,14),wide=(label(r).name.length*.56+1)*fs<r.w*s;
+    html+=text(a,b-(wide?8*px:0),wide?label(r).name:i+1,fs,'#233e35',680);
     if(wide&&r.d*s>44)html+=text(a,b+10*px,fmt(r.size)+' m²',fs-1,'#53695f',480)
    }
    let {x:a,y:b,w:W,d:D}=g.box,Y=b-21*px,X=a-22*px;
@@ -239,6 +271,7 @@ export function mount(host,ctx=null){
    html+=`<path d="${path(p.ring)}" fill="#ace7cd55" stroke="#0a6954" stroke-width="${3*px}"/>`;
    for(const [a,b] of segments(p.ring).slice(0,-1))html+=text((a[0]+b[0])/2,(a[1]+b[1])/2-12*px,fmt(dist(a,b))+' m')
   }
+  if(tool==='inside'&&drawing.length)html+=stroke(drawing[0],drawing[0],'#167663',px)+`<path d="${path(drawing)}" stroke="#d87827" stroke-linecap="round" stroke-width="${3.3*px}" fill="none"/>`;
   if(temp)html+=`<path d="${path(temp)}Z" stroke="#0a875e" fill="#65c6a42c" stroke-dasharray="${6*px} ${4*px}" stroke-width="${3*px}"/>`;
   if(tool==='draw'||tool==='select')for(const [i,a] of (temp||p.ring).entries()){
    const active=i===0&&!p.closed||sel?.type==='vertex'&&sel.id===i;
@@ -266,8 +299,10 @@ export function mount(host,ctx=null){
   let html='';
   if(scene){
    html='<h2>Maqueta de la vivienda</h2><p>El modelo usa las medidas del plano. Vuelve a 2D para cambiar la distribución.</p>'+button('low',low?'Levantar paredes a '+fmt(p.h)+' m':'Bajar paredes')+button('plan','Seguir dibujando','hot wide')
+  }else if(tool==='inside'){
+   html=interiorPanel()
   }else if(tool==='ink'){
-   html='<h2>Boceto a mano alzada</h2><p>Traza la silueta con el ratón, un lápiz o el dedo. Ajusta la corrección antes de aceptar.</p><label>Suavizado<input type="range" min="0" max="10" value="'+smooth+'" id="smooth"></label><p id="proposal">Las medidas son aproximadas. Comprueba la escala.</p><div class="row"><button id="acceptInk" class="hot" data-a="acceptInk" disabled>Usar contorno</button>'+button('clearInk','Repetir','')+'</div>'+button('leaveInk','Volver al plano')
+   html=(p.closed?button('inside','Dibujar el interior de este plano','hot wide'):'')+'<h2>Boceto a mano alzada</h2><p>Traza la silueta con el ratón, un lápiz o el dedo. Ajusta la corrección antes de aceptar.</p><label>Suavizado<input type="range" min="0" max="10" value="'+smooth+'" id="smooth"></label><p id="proposal">Las medidas son aproximadas. Comprueba la escala.</p><div class="row"><button id="acceptInk" class="hot" data-a="acceptInk" disabled>Usar contorno</button>'+button('clearInk','Repetir','')+'</div>'+button('leaveInk','Volver al plano')
   }else if(!p.closed){
    html='<h2>Dibuja el perímetro</h2><p>Marca las esquinas en orden. Puedes hacer chaflanes y entrantes.</p>';
    if(p.ring.length)html+=button('close','Cerrar contorno · '+p.ring.length+' puntos','hot wide');
@@ -288,23 +323,29 @@ export function mount(host,ctx=null){
    const post=s==='post',a=post?p.posts[i]:p.ring[i];
    html='<h2>'+(post?'Pilar':'Esquina '+(i+1))+'</h2>'+pair(number('x','X (m)',a[0],-100,100),number('y','Y (m)',a[1],-100,100))+(post?number('side','Lado (m)',a[2],.1,1.5):'<p>Arrastra el punto o cambia sus coordenadas en la cuadrícula.</p>')+button('remove',post?'Quitar pilar':'Quitar esquina','danger wide')
   }else html='<h2>Medidas del plano</h2>'+dim(g.box.w,g.box.d)+'<p>Al cambiar las medidas se escala el dibujo. Las puertas y ventanas conservan su ancho.</p>';
-  if(p.closed&&tool!=='ink')html+='<details '+(scene||!sel&&tool==='select'?'open':'')+'><summary>Altura y grosor</summary>'+pair(number('height','Altura (m)',p.h,1.9,5),number('th','Tabique (cm)',p.th*100,6,36,1))+'</details>';
+  if(p.closed&&!['ink','inside'].includes(tool))html+='<details '+(scene||!sel&&tool==='select'?'open':'')+'><summary>Altura y grosor</summary>'+pair(number('height','Altura (m)',p.h,1.9,5),number('th','Tabique (cm)',p.th*100,6,36,1))+'</details>';
+  const interior=tool==='inside'&&!scene;
+  $('intelligence').innerHTML=p.closed&&tool!=='ink'?'<div class="designBar">'+(!interior&&!scene?button('inside',icon('ink')+'Interior a mano',''):'')+button('ideas','✦ Reformas 3D','')+'</div>':'';
   $('info').innerHTML=html;
   $('rooms').innerHTML=p.closed?rule+'<div class="state"><strong>Estancias</strong><small>'+fmt(g.area)+' m²</small></div>'+g.rooms.map((r,j)=>button('room:'+r.n.id,`<i style="background:${colors[r.n.kind]}"></i><span>${j+1}. ${esc(r.n.name)}</span><b>${fmt(r.size)} m²</b>`,'room '+(q===r?'selected':''))).join(''):'';
   $('apply').innerHTML=ctx?((p.closed?button('apply','Aplicar al estudio 3D','hot wide'):'')+(shared?button('personal','Cargar mi boceto de la portada','light wide'):''))
    :p.closed&&!example?button('transfer','Llevar al estudio de vivienda →','hot wide'):'';
   const sketch=tool==='ink'&&!scene;
-  $('apply').hidden=sketch||!$('apply').innerHTML;
+  $('apply').hidden=interior||sketch||!$('apply').innerHTML;
   $('rooms').hidden=sketch;
+  if(interior)$('rooms').innerHTML=g.rooms.map((r,j)=>{
+   const n=predicted.get(r.n.id);
+   return `<label class="roleChoice"><span>${j+1} · ${fmt(r.size)} m²</span><select data-use="${n.id}">${Object.entries(names).filter(([k])=>k!=='neutral').map(([k,label])=>`<option value="${k}" ${k===n.kind?'selected':''}>${label}</option>`).join('')}</select></label>`
+  }).join('');
   $('title').textContent=ctx?ctx.title:example?'Vivienda en L':'Mi vivienda';$('example').hidden=!example;
-  $('count').textContent=p.closed?g.rooms.length+(g.rooms.length===1?' estancia':' estancias')+' · '+p.holes.length+' huecos':p.ring.length+' esquinas';
+  $('count').textContent=p.closed?g.rooms.length+(g.rooms.length===1?' estancia':' estancias')+' · '+p.holes.length+(p.holes.length===1?' hueco':' huecos'):p.ring.length+' esquinas';
   $('total').textContent=p.closed?fmt(g.area)+' m²':'Plano nuevo';
   if(sketch){$('title').textContent='Trazo libre';$('example').hidden=true;$('total').textContent='A mano alzada';$('count').textContent=''}
   $('mini').hidden=!p.closed;
   for(const b of root.querySelectorAll('button[data-a]')){
    const k=b.dataset.a;
    if(Object.hasOwn(tools,k)||k==='scene'||k==='plan'){
-    const active=k==='scene'?scene:k==='plan'?!scene:tool===k;
+    const active=k==='scene'?scene:k==='plan'?!scene:tool===k||k==='ink'&&interior;
     b.classList.toggle('active',active);b.setAttribute('aria-pressed',active)
    }
    if(k==='scene'||['wall','door','window','post'].includes(k))b.disabled=!p.closed||sketch;
@@ -369,8 +410,18 @@ export function mount(host,ctx=null){
   if(scene)view.scale(n);else{zoom=clamp(zoom*n,.48,5);paint()}
  }
  function activate(k){
+  if(k==='ideas'){
+   check(p.closed,'Cierra el contorno primero.');
+   stopLive();
+   return gallery(root,p,next=>{commit(next,null,true);$('side').scrollTop=0})
+  }
+  if(k==='inside'){
+   check(p.closed,'Cierra el contorno primero.');clearInk();drawing=[];lastStroke=null;strokeInfo='';gesture='auto';sel=ghost=null;tool='inside';scene=false;refresh(false);$('side').scrollTop=0;return
+  }
+  if(k.startsWith('mode:')){gesture=k.slice(5);lastStroke=null;panel();hint();return}
+  if(k==='adopt'){const o=uses(p);return commit(o.p,()=>tool='select')}
   if(k==='cloud')return cloud.list();
-  if(k==='acceptInk'&&proposal){const next=proposal;return replace(next)}
+  if(k==='acceptInk'&&proposal){const next=proposal;return replace(next,false,()=>activate('inside'))}
   if(k==='leaveInk')k=p.closed?'select':'draw';
   if(k==='clearInk')k='ink';
   if(k==='plan'&&tool==='ink')k=p.closed?'select':'draw';
@@ -416,7 +467,13 @@ export function mount(host,ctx=null){
   if(f.dataset.f&&f.type==='number'&&f.dataset.f!=='angle'&&f.checkValidity()&&f.value&&p.closed)live(()=>field(f.dataset.f,f.value,true))
  });
  root.addEventListener('change',e=>{
-  const f=e.target;if(f.dataset.f)safe(()=>{check(f.value.trim()&&f.checkValidity(),'Revisa el valor y los límites del campo.');field(f.dataset.f,f.value)})
+  const f=e.target;
+  if(f.dataset.use)return safe(()=>{
+   const n=structuredClone(p),node=compute(n).rooms.find(r=>r.n.id===f.dataset.use).n;
+   if(node.name===names[node.kind])node.name=names[f.value];
+   node.kind=f.value;commit(n)
+  });
+  if(f.dataset.f)safe(()=>{check(f.value.trim()&&f.checkValidity(),'Revisa el valor y los límites del campo.');field(f.dataset.f,f.value)})
  });
  $('file').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -464,6 +521,7 @@ export function mount(host,ctx=null){
   const v=p.closed&&['select','draw'].includes(tool)?p.ring.findIndex(o=>dist(o,a)<radius):-1;
   const hit=p.closed&&tool==='select'?nearest(g.walls,a):null;
   const hole=hit&&hit.dist<radius?hit.e.holes.find(o=>hit.t>=o.a&&hit.t<=o.b)?.i:undefined;
+  if(tool==='inside'){drawing=[a];paint()}
   if(tool==='ink'){clearInk();ink=[a];$('acceptInk').disabled=true;$('proposal').textContent='Dibujando…';paint()}
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:a,v,hole,radius,origin:offset,move:false,pan:tool==='pan'||e.button===1}
  };
@@ -473,6 +531,13 @@ export function mount(host,ctx=null){
    if(e.pointerId!==drag.id)return;
    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.move||=Math.hypot(dx,dy)>6;
    if(drag.pan){offset=[drag.origin[0]-dx/camera.s,drag.origin[1]-dy/camera.s];return paint()}
+   if(tool==='inside'){
+    if(dist(drawing.at(-1),a)>1/camera.s&&drawing.length<2000){
+     drawing.push(a);paint();
+     if(drawing.length>2)live(()=>readStroke(p,drawing,gesture,unit(),lastStroke).p)
+    }
+    return
+   }
    if(tool==='ink'){
     if(dist(ink.at(-1),a)>1.3/camera.s&&ink.length<2500){ink.push(a);paint();if(ink.length>=6)live(()=>infer(ink,smooth,unit(),true))}
     return
@@ -496,6 +561,7 @@ export function mount(host,ctx=null){
   safe(()=>{
    if(d.pan)return;
    stopLive();
+   if(tool==='inside'){drawing.push(where(e));return finishStroke()}
    if(tool==='ink'){ink.push(where(e));interpret();hint();return}
    if(temp){const next=moveCorner(temp);temp=null;return commit(next,()=>sel={type:'vertex',id:d.v})}
    if(d.move&&d.hole!==undefined)return commit(moveOpening(d.hole,where(e)),()=>sel={type:'hole',id:d.hole});
@@ -503,11 +569,11 @@ export function mount(host,ctx=null){
    if(!p.closed&&p.ring.length>=3)live(()=>({...p,closed:true}))
   })
  };
- art.onpointercancel=()=>{drag=ghost=temp=null;stopLive();paint()};art.onpointerleave=()=>{if(!drag){ghost=null;if(!proposal)stopLive();paint()}};
+ art.onpointercancel=()=>{drawing=[];drag=ghost=temp=null;stopLive();paint()};art.onpointerleave=()=>{if(!drag){ghost=null;if(!proposal)stopLive();paint()}};
 
  art.onwheel=e=>{e.preventDefault();changeZoom(e.deltaY>0?.9:1/.9)};
  function keyboard(e){
-  if(destroyed)return;
+  if(destroyed||root.querySelector('dialog.gallery[open]'))return;
   if(ctx)e.stopPropagation();
   if(!modal.open&&!$('cloudPanel').open&&e.key==='Enter'&&e.composedPath()[0].tagName==='INPUT'){e.composedPath()[0].blur();return}
   if($('cloudPanel').open||modal.open||/INPUT|SELECT|TEXTAREA/.test(e.composedPath()[0].tagName))return;
@@ -521,6 +587,9 @@ export function mount(host,ctx=null){
   destroyed=true;clearTimeout(preview);cloud.destroy();observer.disconnect();view.destroy();clearTimeout(toast);window.removeEventListener('keydown',keyboard,true);ctx?.exit()
  }
  window.addEventListener('keydown',keyboard,true);refresh();$('save').textContent=example?'Ejemplo editable':p.ring.length?'Guardado en este navegador':'Nuevo boceto';
+ if(!ctx&&location.hash==='#reformas'){
+  if(p.closed)activate('ideas');else warn('Cierra el contorno para comparar reformas en 3D.')
+ }
  return exit
 }
 if(document.getElementById('dibujar'))mount(document.getElementById('dibujar'));

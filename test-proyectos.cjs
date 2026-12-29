@@ -37,10 +37,10 @@ async function request(code,body,query={},overrides={}){
  assert.deepEqual(items,[first]);
  const key={id:first.id};
  assert.deepEqual((await request(200,null,key)).plano,plano);
- plano.h=2.8;
+ plano.h=2.8;plano.ambiente='oliva';
  const update={...data,...key,revision:1};
  assert.equal((await request(200,update)).revision,2);
  await request(409,update);
- assert.equal((await request(200,null,key)).plano.h,2.8);
+ assert.deepEqual((await request(200,null,key)).plano,plano);
  console.log('Proyectos privados, control de origen, guardado y conflictos correctos.');
 })().catch(err=>{console.error(err);process.exitCode=1});
