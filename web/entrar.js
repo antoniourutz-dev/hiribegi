@@ -40,13 +40,50 @@
    }
    const html=await new Response(new Blob(items).stream().pipeThrough(new DecompressionStream('gzip'))).text();
    if(!/^<!doctype html>/i.test(html))throw Error();
-   document.open();document.write(html);document.close();
+   document.open();
+   document.write(module==='diagnostico'?html.replace('onclick="window.print()"','id="hbPrint"'):html);
+   document.close();
+   const icon=document.createElement('link');
+   icon.rel='icon';icon.href='/HiriBegi.svg?v=2';document.head.append(icon);
+   if(module==='diagnostico')$('hbPrint')?.addEventListener('click',()=>window.print());
    if('serviceWorker' in navigator)navigator.serviceWorker.register('/avisos.js').catch(()=>{});
    const go=q=>document.querySelector(q)?.click();
    if(annex){
-    const a=document.createElement('a');a.href='/';a.textContent='← HiriBegi';a.style.cssText='position:fixed;bottom:15px;left:15px;z-index:10000;background:#134439;color:white;font:600 14px system-ui;padding:10px 15px;border-radius:20px;text-decoration:none';document.body.appendChild(a);return
+    const print=document.createElement('style');print.media='print';print.textContent='#hbHome,#hbPrint{display:none!important}';document.head.append(print);
+    const a=document.createElement('a');a.id='hbHome';a.href='/';a.textContent='HiriBegi';a.style.cssText='position:fixed;bottom:15px;left:15px;z-index:10000;background:#103b35;color:white;font:650 15px system-ui;letter-spacing:-.4px;padding:8px 15px 8px 11px;border-radius:24px;text-decoration:none;display:inline-flex;align-items:center;gap:7px;box-shadow:0 2px 8px #082e2326';
+    const mark=new Image(24,24);mark.alt='';mark.src='/simbolo.svg';a.prepend(mark);document.body.appendChild(a);return
    }
+   // El radar tiene sus propios estilos y vuelve a dibujar su cabecera al cambiar de pestaña.
+   const brand=(root,selector,layout='')=>{
+    const style=document.createElement('style');
+    style.textContent=selector+'{background:url("/simbolo.svg") no-repeat center/contain;flex-shrink:0}'+selector+'>*{display:none}'+layout;
+    root.appendChild(style)
+   };
+   let tries=0;
+   const radarBrand=()=>{
+    const root=document.querySelector('#atlasFinder>div,#opSolo>div')?.shadowRoot;
+    if(root)brand(root,'.rTitle>svg',`
+     @media(max-width:780px){
+      .rHead .bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+      .rHead .bar button,.rHead .bar button:first-child{display:block;min-width:0;font-size:12px;white-space:normal;line-height:1.15;padding:6px 3px;min-height:34px}
+      .rHead .bar button.hbBell{display:block}
+      .rStats span{white-space:normal}
+     }
+    `);
+    else if(++tries<100)setTimeout(radarBrand,120)
+   };
+   radarBrand();
    if(atlas){
+    brand(document.head,'.shell>header>svg:first-child',`
+     .shell>header>svg:first-child{cursor:pointer}
+     @media(min-width:360px) and (max-width:780px){
+      .shell>header{gap:9px}
+      .shell>header .date{display:block;white-space:nowrap;text-decoration:none}
+      .shell>header #how{margin-left:3px;padding:8px;font-size:12px}
+     }
+    `);
+    const mark=document.querySelector('.shell>header>svg:first-child');
+    if(mark)mark.addEventListener('click',()=>location.assign('/'));
     const home=document.querySelector('.shell>header h1');
     if(home){home.style.cursor='pointer';home.title='Todas las herramientas';home.onclick=()=>location.assign('/');home.setAttribute('role','link');home.tabIndex=0;home.onkeydown=e=>{if(e.key==='Enter')location.assign('/')}}
     const back=document.querySelector('.shell>header .date');

@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect width="48" height="48" rx="10" fill="#103b35"/><path d="M5 38V16L24 5l19 11v22" stroke="#90e4c2" stroke-width="3.1" stroke-linejoin="round"/><path d="M5 29q19-22 38 0Q24 51 5 29Z" stroke="#fff" stroke-width="2.8"/><circle cx="24" cy="29" r="6" fill="#ffcd81"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <title>HiriBegi</title>
+  <rect width="96" height="96" rx="19" fill="#103b35"/>
+  <path fill="#83ebba" d="M33 12l8 4.5V51l-9 3zM71 25.5l9 5V81l-9 3zM30 60l8 4v17l-8 3z"/>
+  <path fill="#50cba0" d="M30 60l35-10v6.5l-27 8z"/>
+  <path fill="#fffcf4" d="M16 22l17.5-10v40L57 44v-12l14.5-6.5V84L57 81.5V59l7-2v-6.5L30 60.5V84l-14-2.5z"/>
+</svg>

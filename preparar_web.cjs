@@ -4,8 +4,11 @@ if (!js.includes('module.exports={econ:')) throw new Error('Vuelve a compilar el
 const source=js.slice(0,js.indexOf('module.exports='))+'\n'+fs.readFileSync('web/panel.js','utf8');
 const out='dist';
 fs.mkdirSync(out,{recursive:true});
-if(fs.readdirSync(out).some(f=>!['index.html','simulador.html','inicio.css','inicio.js','estilo.css','entrar.html','entrar.js','avisos.js','app.webmanifest','HiriBegi.svg','panel.js'].includes(f)))throw Error('Utiliza un directorio dist limpio.');
+if(fs.readdirSync(out).some(f=>!['index.html','simulador.html','inicio.css','inicio.js','estilo.css','entrar.html','entrar.js','avisos.js','app.webmanifest','HiriBegi.svg','simbolo.svg','icono-192.png','icono-512.png','panel.js'].includes(f)))throw Error('Utiliza un directorio dist limpio.');
 for (const name of ['index.html','simulador.html','inicio.css','inicio.js','estilo.css','entrar.html','entrar.js','avisos.js','app.webmanifest'])fs.copyFileSync('web/'+(name==='index.html'?'inicio.html':name==='simulador.html'?'index.html':name),out+'/'+name);
 fs.copyFileSync('HiriBegi.svg',out+'/HiriBegi.svg');
+const symbol=fs.readFileSync('HiriBegi.svg','utf8').replace(/<rect[^>]+\/>/,'').replace('0 0 96 96','6 6 84 84');
+fs.writeFileSync(out+'/simbolo.svg',symbol);
+for(const size of [192,512])fs.copyFileSync('web/icono-'+size+'.png',out+'/icono-'+size+'.png');
 fs.writeFileSync(out+'/panel.js',source);
 console.log('Cliente preparado. El inventario queda fuera de los archivos públicos.');
