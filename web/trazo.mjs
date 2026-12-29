@@ -1,4 +1,5 @@
 import clip from 'polygon-clipping';
+export {clip};
 export const names={neutral:'Estancia',live:'Salón',day:'Salón y cocina',bed:'Dormitorio',kitchen:'Cocina',bath:'Baño',wc:'Aseo',hall:'Entrada',study:'Estudio',laundry:'Lavadero',store:'Almacén'};
 export const colors={neutral:'#f4ecdf',live:'#f8e6c6',day:'#f8e6c6',bed:'#ecdfce',kitchen:'#e4ebdf',bath:'#d4e8eb',wc:'#d4e8eb',hall:'#f2f1e8',study:'#dbe9df',laundry:'#e2eaed',store:'#edeae2'};
 export const round=n=>Math.round(n*10000)/10000;

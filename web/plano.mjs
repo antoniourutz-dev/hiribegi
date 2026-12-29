@@ -325,7 +325,7 @@ export function mount(host,ctx=null){
   }else html='<h2>Medidas del plano</h2>'+dim(g.box.w,g.box.d)+'<p>Al cambiar las medidas se escala el dibujo. Las puertas y ventanas conservan su ancho.</p>';
   if(p.closed&&!['ink','inside'].includes(tool))html+='<details '+(scene||!sel&&tool==='select'?'open':'')+'><summary>Altura y grosor</summary>'+pair(number('height','Altura (m)',p.h,1.9,5),number('th','Tabique (cm)',p.th*100,6,36,1))+'</details>';
   const interior=tool==='inside'&&!scene;
-  $('intelligence').innerHTML=p.closed&&tool!=='ink'?'<div class="designBar">'+(!interior&&!scene?button('inside',icon('ink')+'Interior a mano',''):'')+button('ideas','✦ Reformas 3D','')+'</div>':'';
+  $('intelligence').innerHTML=p.closed&&tool!=='ink'?'<div class="designBar">'+(!interior&&!scene?button('inside',icon('ink')+'Interior a mano',''):'')+button('ideas','✦ Reformas 3D','')+'</div>'+(interior?'':button('request','Pide tu reforma por voz o texto','wide orderButton')):'';
   $('info').innerHTML=html;
   $('rooms').innerHTML=p.closed?rule+'<div class="state"><strong>Estancias</strong><small>'+fmt(g.area)+' m²</small></div>'+g.rooms.map((r,j)=>button('room:'+r.n.id,`<i style="background:${colors[r.n.kind]}"></i><span>${j+1}. ${esc(r.n.name)}</span><b>${fmt(r.size)} m²</b>`,'room '+(q===r?'selected':''))).join(''):'';
   $('apply').innerHTML=ctx?((p.closed?button('apply','Aplicar al estudio 3D','hot wide'):'')+(shared?button('personal','Cargar mi boceto de la portada','light wide'):''))
@@ -410,10 +410,10 @@ export function mount(host,ctx=null){
   if(scene)view.scale(n);else{zoom=clamp(zoom*n,.48,5);paint()}
  }
  function activate(k){
-  if(k==='ideas'){
+  if(k==='ideas'||k==='request'){
    check(p.closed,'Cierra el contorno primero.');
    stopLive();
-   return gallery(root,p,next=>{commit(next,null,true);$('side').scrollTop=0})
+   return gallery(root,p,next=>{commit(next,null,true);$('side').scrollTop=0},k==='request')
   }
   if(k==='inside'){
    check(p.closed,'Cierra el contorno primero.');clearInk();drawing=[];lastStroke=null;strokeInfo='';gesture='auto';sel=ghost=null;tool='inside';scene=false;refresh(false);$('side').scrollTop=0;return
@@ -587,8 +587,8 @@ export function mount(host,ctx=null){
   destroyed=true;clearTimeout(preview);cloud.destroy();observer.disconnect();view.destroy();clearTimeout(toast);window.removeEventListener('keydown',keyboard,true);ctx?.exit()
  }
  window.addEventListener('keydown',keyboard,true);refresh();$('save').textContent=example?'Ejemplo editable':p.ring.length?'Guardado en este navegador':'Nuevo boceto';
- if(!ctx&&location.hash==='#reformas'){
-  if(p.closed)activate('ideas');else warn('Cierra el contorno para comparar reformas en 3D.')
+ if(!ctx&&['#reformas','#disenar'].includes(location.hash)){
+  if(p.closed)activate(location.hash==='#disenar'?'request':'ideas');else warn('Cierra el contorno para comparar reformas en 3D.')
  }
  return exit
 }

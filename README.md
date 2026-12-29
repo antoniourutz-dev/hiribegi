@@ -32,6 +32,18 @@ En el atlas, selecciona una vivienda, abre **Dibujar plano** y carga el proyecto
 
 Ejecuta `npm run build` y `node test-plano.mjs` para comprobar los cálculos de geometría. La CSP incluye la firma del script del atlas con el adaptador de dibujo. Cuando se actualice el atlas o el adaptador, hay que recalcular la firma del script resultante de `hbPrepare` en la versión privada antes de desplegar.
 
+## Pedir una reforma por voz o texto
+
+[Pide tu reforma](https://hiribegi.vercel.app/plano#disenar) abre el diseñador sobre el borrador local o la planta de ejemplo. Prueba «Quiero dos dormitorios, un baño y cocina abierta al salón. Hasta 75.000 euros en doce semanas». Revisa los criterios detectados antes de generar. También puedes indicar «sin tocar tabiques», «sin terraza», «un despacho», «puertas amplias», una gama de acabados y un ambiente natural, oliva o arcilla.
+
+El intérprete utiliza reglas en castellano y solo aplica los criterios mostrados. El dictado depende del navegador y puede enviar el audio a su proveedor de reconocimiento. HiriBegi no graba la voz ni guarda el texto del encargo. Si el dictado falla, escribe o utiliza el micrófono del teclado.
+
+Las alternativas respetan el contorno, los pilares y los huecos exteriores dibujados. Se prueban cambios de uso, ajustes locales y repartos por bandas en varias orientaciones. Los resultados parciales indican qué se ha sacrificado. Si faltan variantes, se distingue el cambio de acabado sobre la misma distribución. **Ver original** permite comparar sin sustituir el plano.
+
+**Habitabilidad** muestra incidencias y comprobaciones pendientes para vivienda existente en Euskadi. Toma como referencia el [anexo I del Decreto 80/2022](https://www.euskadi.eus/bopv2/datos/2022/09/2203803a.pdf#page=29) y las [aclaraciones de rehabilitación](https://www.euskadi.eus/web01-ejeduki/es/contenidos/informacion/aplica_dec_habit_faq2/es_def/index.shtml). Estima superficies útiles descontando medio muro y pilares, ensaya figuras alineadas con los ejes, comprueba los huecos dibujados y recorre las conexiones entre estancias. El régimen de aplicación, la estructura, la ventilación, los pasos libres reales y las licencias necesitan revisión técnica. No certifica cumplimiento ni evalúa cambios de uso.
+
+**Coste y plazo por partidas** estima una reforma integral en Vitoria con precios de referencia de 2026. La gama media es la inicial. El modelo mide tabiques y equipamiento y estima traslados por proximidad. Los márgenes son hipótesis, no intervalos estadísticos. Quedan fuera IVA, honorarios, tasas, refuerzos, ventanas y muebles sueltos. El plazo expresa obra efectiva sin proyecto, permisos ni esperas de suministro. Al editar precios y ritmo se recalculan las tres propuestas de la sesión. Al aceptar se guarda solo la distribución y su ambiente. El encargo y las tarifas se descartan al cerrar el comparador.
+
 ## Simulador y alertas
 
 - Simulador en el navegador para vivir, alquilar, abrir un negocio, transformar un local o plantear una vivienda con taller. Calcula la inversión, el margen de compra y el efecto de un 10 % más de obra y tres meses de retraso.

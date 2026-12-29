@@ -5,7 +5,7 @@ import {furnish} from './muebles.mjs';
 const day=r=>['live','day','kitchen'].includes(r.n.kind);
 const dry=r=>['live','day','study','bed','neutral','store'].includes(r.n.kind);
 const adjoining=(e,r)=>e.r===r||e.s===r;
-function connect(p){
+export function connect(p){
  const g=compute(p),ids=new Map(g.rooms.map(r=>[r,r]));
  function root(r){while(ids.get(r)!==r)r=ids.get(r);return r}
  function join(e){ids.set(root(e.r),root(e.s))}

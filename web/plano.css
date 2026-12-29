@@ -111,3 +111,49 @@ dialog.gallery{width:100vw;height:100dvh;max-width:none;max-height:none;inset:0;
 @media(max-height:520px) and (max-width:860px){.gContent{grid-template-columns:minmax(0,1fr) 212px;grid-template-rows:100%}.gHint,.gBadge,.walking .tinyMap{display:none}.gOptions button{min-height:35px}.gOptions small{display:none}.gMagic{display:block}.walking .pad{grid-template-columns:repeat(3,34px)}.pad button{height:33px;min-height:32px}}
 .roleChoice{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px}.roleChoice span{white-space:nowrap;font-size:12px}.roleChoice select{width:63%;font-size:13px}
 @media(min-width:861px){.iTools .inkModes{position:sticky;top:0;background:#fff;z-index:2;padding:4px 0}}
+.orderButton{margin:0 0 10px!important;background:#ddf0e2;border-color:#c5e1ce;color:#104939}
+.gTop .requestBtn{margin-left:auto;background:#ffe4a3;border:0;color:#3d351e}
+.gTop .requestBtn:hover{background:#ffde8c;color:#153f36}
+.gTop .mint{margin-left:0}.gOptions .grade{color:#19614f;font-weight:650}.gOptions .grade.caution,.attention{color:#99521a}
+.briefPanel{position:absolute;inset:0;background:#0b302754;z-index:8;display:flex;justify-content:flex-end}
+.briefCard{background:white;width:min(470px,100%);height:100%;padding:24px;overflow:auto;box-shadow:-5px 0 28px #14271e20;overscroll-behavior:contain}
+.briefHead,.speak,.formActions,.money{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.briefCard p{color:#506c61;line-height:1.55;margin:9px 0 13px}
+.briefClose{height:36px;width:36px;font-size:21px}
+.briefCard textarea{width:100%;resize:vertical;font:inherit;line-height:1.5;color:inherit;padding:12px;border:1px solid #97c0ae;border-radius:11px;background:#fcfdfb;margin:7px 0}
+.briefCard textarea:focus{outline:2px solid #287b5f}
+.briefCard h3{margin:17px 0 7px;font-size:14px}
+.speak label{font-weight:650;font-size:15px}
+#listen{background:#115545;color:white;border:0;gap:6px;min-width:94px}
+#listen:before{content:'';width:8px;height:8px;background:#ffc763;border-radius:20px}
+#listen[aria-pressed=true]{background:#923d2c}
+.quickRequests,.understood{display:flex;flex-wrap:wrap;gap:6px}
+.quickRequests button{font-size:12px;min-height:32px;padding:5px 8px;white-space:normal;text-align:left}
+.understood span,.okNote,.gBrief{background:#e2f3e7;padding:6px 9px;border-radius:8px;font-size:12px;color:#0f523d;font-weight:600}
+.briefCard small,.study small{display:block;color:#546a5e;line-height:1.45;font-size:12px}
+.briefCard .explain{color:#985825;font-size:13px}
+.formActions{border-top:1px solid var(--line);margin-top:20px;padding:15px 0;position:sticky;bottom:-24px;background:white}
+#generating{font-size:13px;font-weight:650;color:#10534a}
+.ratesGrid{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px}
+.ratesGrid label{display:flex;flex-direction:column;justify-content:space-between;line-height:1.4;margin:5px 0;gap:4px}
+.ratesGrid input{padding:9px;font-size:15px;border:1px solid var(--line);border-radius:8px;width:100%;background:#fbfdfb}
+.study .expense{display:flex;flex-direction:column;line-height:1.45;margin:7px 0 0;font-size:15px}
+.expense b{font-size:19px;letter-spacing:-.4px}
+.study .flag{color:#874416;background:#fff0d9;border-radius:7px;font-size:13px;margin:6px 0;padding:7px 10px}
+.study .okNote{margin:6px 0}
+.study details{border:1px solid #d6e5db;border-radius:9px;margin:9px 0;padding:10px;font-size:13px}
+.study details p,.study details li{font-size:12px;margin:7px 0;line-height:1.55;overflow-wrap:anywhere}
+.study details ul{padding-left:17px}
+.study summary{cursor:pointer;font-size:13px;font-weight:650}
+.study details[open] summary{margin-bottom:10px}
+.study a{text-decoration:underline;color:#0d6755}
+.study .money{font-size:12px;padding:7px 0;border-bottom:1px solid #e8eee8;overflow-wrap:anywhere}
+.money b{flex:none}.money small{font-size:11px}.gBrief{margin:0 0 11px}.walking .gBrief{display:none}
+.gDetails .programme{font-size:13px;margin:4px 0;color:#246854;font-weight:600}
+@media(min-width:861px){.gContent{grid-template-columns:minmax(0,1fr) clamp(324px,26vw,435px)}.gOptions button{padding-block:7px}.gMagic{flex-direction:row;align-items:center;justify-content:space-between;padding-bottom:10px;margin-bottom:12px}.magicLine{font-size:12px}.gMagic button{font-size:12px;padding:6px 9px}.gZoom button{padding:6px}.gBadge{max-width:45%}}
+@media(max-width:860px){.gTop b,.gTop span{display:none}.gTop .requestBtn{margin:0}.gOptions small{font-size:10px}.gOptions button{align-self:stretch}.gOptions .grade{font-size:10px}.gBadge{max-width:47%}.gZoom{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px}.gZoom [data-g=base]{grid-column:1/-1}.gZoom button{padding:3px 4px;min-width:23px;min-height:30px;font-size:11px}
+ .briefCard{padding:18px 15px}.briefCard textarea,.ratesGrid input{font-size:16px}.briefCard h2{font-size:20px}.formActions{bottom:-18px}
+ .gContent{grid-template-rows:minmax(0,1fr) min(33dvh,290px)}
+ .gMagic{margin-bottom:7px;padding-bottom:4px}.gBrief{margin-bottom:5px}.study .expense{flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 10px}.expense b{font-size:16px}.expense span{font-size:12px}}
+@media(max-width:380px){.gTop .requestBtn svg{display:none}.gTop button{font-size:11px;padding-inline:6px}.gOptions button,.gOptions .grade{font-size:10px}.gOptions small{font-size:9px}}
+@media(max-height:520px) and (max-width:860px){.gContent{grid-template-rows:100%}.gMagic{display:block}.gOptions button{min-height:32px}.gOptions small{display:none}.gZoom{display:flex}.gTop{height:44px}}
