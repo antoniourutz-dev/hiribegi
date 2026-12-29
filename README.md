@@ -1,8 +1,14 @@
-# HiriBegi
+# HiriBegi · Vitoria-Gasteiz
 
-Radar inmobiliario de Vitoria-Gasteiz para comparar el precio de una vivienda o un local con el máximo que admite cada escenario.
+[Entrar en HiriBegi](https://hiribegi.vercel.app/) · [Mapa y estudio 3D](https://hiribegi.vercel.app/atlas) · [Radar](https://hiribegi.vercel.app/radar) · [Simulador](https://hiribegi.vercel.app/simulador)
 
-## Qué incluye
+## Plataforma
+
+La portada organiza los accesos por ciudad y barrios, vivienda y reforma, locales y negocio, compra y financiación. El área privada incluye el mapa, el visor por planta y puerta, edición de interiores, biblioteca e interpretación de planos, estudios de reforma, costes, ayudas, diagnósticos de compra y seguimiento de oportunidades.
+
+El atlas y sus anexos se sirven desde el almacén privado de Supabase a través de funciones de Vercel. El repositorio público contiene el código de acceso, la interfaz de entrada y el motor de vigilancia. La edición completa y sus datos permanecen fuera del repositorio. Los interiores deducidos del inventario son hipótesis. Las fichas separan datos de la unidad y estadísticas de zona.
+
+## Simulador y alertas
 
 - Simulador en el navegador para vivir, alquilar, abrir un negocio, transformar un local o plantear una vivienda con taller. Calcula la inversión, el margen de compra y el efecto de un 10 % más de obra y tres meses de retraso.
 - Consulta de los últimos cinco días de [sumarios del BOE](https://www.boe.es/datosabiertos/api/api.php) y enlaces a los expedientes. La búsqueda se centra en el órgano anunciante de Vitoria. Puede omitir bienes ubicados aquí que tramita otro juzgado. El sumario no identifica de forma fiable el bien, el precio ni la puja.
@@ -13,11 +19,11 @@ Radar inmobiliario de Vitoria-Gasteiz para comparar el precio de una vivienda o 
 
 Con Node.js 20 o posterior, ejecuta `node preparar_web.cjs`. Para probar el simulador estático, usa `python3 -m http.server 8080 --bind 127.0.0.1 --directory dist`. En este modo la consulta de sumarios se sustituye por un enlace de consulta manual. Para habilitar la función Python en desarrollo utiliza Vercel CLI con `vercel dev`. Puedes comprobar sus datos por separado con `python3 -c "from api.anuncios import summary; print(summary())"`.
 
-La configuración de Vercel compila únicamente la interfaz en `dist` y sirve `api/anuncios.py`. No requiere credenciales en Vercel. No publiques los ficheros privados del atlas, los mensajes, los filtros ni las claves. La versión web funciona sin acceder a ninguna cuenta.
+Vercel compila la interfaz en `dist` y ejecuta las funciones de `api/`. La compilación estática permite revisar la portada y simulador.html. El área privada requiere configuración en producción. No publiques los ficheros privados del atlas, los mensajes, los filtros ni las claves. La versión web funciona sin acceder a ninguna cuenta.
 
 ## Configurar la vigilancia
 
-Consulta [la guía de fuentes, seguridad y alertas](Vigilancia.md). El proceso se entrega desactivado. Requiere Python 3.10+, Node.js 20+ e inventario autorizado. Para revisar el motor y los conectores con mensajes ficticios ejecuta `python3 verificar_publico.py`.
+Consulta [la guía de fuentes, seguridad y alertas](Vigilancia.md). El proceso alternativo en GitHub Actions se entrega desactivado. La producción utiliza Vercel Cron. Requiere Python 3.10+, Node.js 20+ e inventario autorizado. Para revisar el motor y los conectores con mensajes ficticios ejecuta `npm ci`, `npm test` y `python3 verificar_publico.py`.
 
 ## Alcance
 

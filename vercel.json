@@ -6,11 +6,110 @@
     {
       "source": "/(.*)",
       "headers": [
-        {"key":"X-Content-Type-Options","value":"nosniff"},
-        {"key":"Referrer-Policy","value":"no-referrer"},
-        {"key":"Content-Security-Policy","value":"default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"},
-        {"key":"Permissions-Policy","value":"camera=(), microphone=(), geolocation=()"}
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; connect-src 'self' https://api.euskadi.eus blob: data:; script-src 'self' blob: 'sha256-6uVl2Kcc+6UY0azgRiiOheNRkMu8I49DAZ2UDYUgnFM=' 'sha256-2p3dMsB+CMPMUDmMy0XW6S+RpBZ7paB1nRCYKb/zrp8=' 'sha256-urLm/jnOPvYRksUdyas1fdY16xYTKOMAEHNnBEmUPPU=' 'sha256-JfnV4PE5hn7gG8QWoIITXJ/thuSGHMHGjmihw1ynEuY=' 'sha256-KCZBmYE+I2gZJenjAbtOLWa0kTYqYSGi34BI+AvD9h0='; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=()"
+        }
       ]
     }
-  ]
+  ],
+  "rewrites": [
+    {
+      "source": "/guia",
+      "destination": "/entrar.html"
+    },
+    {
+      "source": "/comparador",
+      "destination": "/entrar.html"
+    },
+    {
+      "source": "/formas",
+      "destination": "/entrar.html"
+    },
+    {
+      "source": "/comparacion",
+      "destination": "/entrar.html"
+    },
+    {
+      "source": "/diagnostico",
+      "destination": "/entrar.html"
+    },
+    {
+      "source": "/ejemplos",
+      "destination": "/entrar.html"
+    },
+    {
+      "source": "/simulador",
+      "destination": "/simulador.html"
+    },
+    {
+      "source": "/atlas",
+      "destination": "/entrar.html"
+    },
+    {
+      "source": "/radar",
+      "destination": "/entrar.html"
+    },
+    {
+      "source": "/radar.json",
+      "destination": "/api/privado?op=estado"
+    },
+    {
+      "source": "/actualizar-radar.json",
+      "destination": "/api/privado?op=actualizar"
+    },
+    {
+      "source": "/vigilancia",
+      "destination": "/api/privado?op=vigilar"
+    },
+    {
+      "source": "/tiles/:nombre",
+      "destination": "/api/privado?op=:nombre"
+    },
+    {
+      "source": "/bancos.json",
+      "destination": "/api/privado?op=bancos"
+    },
+    {
+      "source": "/plano-publico/:id",
+      "destination": "/api/privado?op=plano-:id"
+    },
+    {
+      "source": "/unidades/:id",
+      "destination": "/api/privado?op=unidad-:id"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/ronda",
+      "schedule": "17 */3 * * *"
+    }
+  ],
+  "functions": {
+    "api/origen.py": {
+      "maxDuration": 110,
+      "includeFiles": "banks"
+    },
+    "api/ronda.js": {
+      "maxDuration": 160
+    },
+    "api/privado.js": {
+      "maxDuration": 150
+    },
+    "api/anuncios.py": {
+      "maxDuration": 85
+    }
+  }
 }

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HiriBegi · Vitoria-Gasteiz, edificio a edificio</title>
+<meta name="theme-color" content="#103b35"><link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/HiriBegi.svg">
+<link rel="stylesheet" href="/inicio.css"><script defer src="/inicio.js"></script></head>
+<body>
+<header><nav><a class="brand" href="/"><img src="/HiriBegi.svg" alt="" width="43" height="43"><b>HiriBegi</b></a><span>Vitoria-Gasteiz</span><a class="sm" href="#herramientas">Herramientas</a><a class="sm" href="/simulador">Simulador</a><a class="access" id="login" href="/atlas">Entrar →</a></nav></header>
+<main>
+<section class="hero">
+<div class="copy">
+<p class="kicker"><i></i> Atlas urbano · Vitoria-Gasteiz</p>
+<h1>La ciudad,<br>edificio a edificio.</h1>
+<p>Explora Vitoria en 3D. Pasa del barrio al portal, recorre una vivienda y compara cuánto costaría comprarla o reformarla.</p>
+<div class="actions"><a href="/atlas" class="primary">Abrir mapa 3D <span>→</span></a><a href="/radar">Radar inmobiliario →</a></div>
+</div>
+<canvas aria-hidden="true" id="city"></canvas>
+</section>
+<section class="totals" aria-label="Cobertura del inventario">
+<div><strong>24.301</strong> edificios</div><div><strong>15.212</strong> portales</div><div><strong>120.975</strong> viviendas</div><div><strong>12.994</strong> locales y afines</div>
+</section>
+<div class="caption" id="herramientas"><h2>¿Qué quieres explorar?</h2><p id="status">El mapa y las fichas requieren acceso privado.</p></div>
+<section class="modules">
+<article><svg viewBox="0 0 32 32"><path d="M3 8l9-4 9 4 8-4v20l-8 4-9-4-9 4zM12 4v20m9 4V8"/></svg>
+<h3>Ciudad y barrios</h3>
+<a href="/atlas">Mapa y fichas de edificios</a><a href="/atlas#barrios">Población, renta y servicios</a><a href="/atlas#precios">Precios y alquileres</a><a href="/atlas#obras">Obras, licencias y plazos</a><a href="/atlas#ite">Cartera ITE y eficiencia</a></article>
+<article><svg viewBox="0 0 32 32"><path d="m3 10 13-7 13 7-13 7zM3 16l13 7 13-7M3 22l13 7 13-7M16 17v12"/></svg>
+<h3>Viviendas y reformas</h3>
+<a href="/atlas#viviendas">Plantas y puertas</a><a href="/atlas#visita">Visita interior 3D</a><a href="/atlas#planos">Biblioteca de planos</a><a href="/atlas#foto">Importar una foto o PDF</a><a href="/atlas#reforma">Diseñar una reforma</a><a href="/atlas#decorar">Decorar estancias</a></article>
+<article><svg viewBox="0 0 32 32"><path d="M5 14v14h22V14M2 13l4-9h20l4 9q-3 6-7 0-3 6-7 0-4 6-7 0-4 6-7 0zM10 28v-8h6v8M20 20h4"/></svg>
+<h3>Locales y negocios</h3>
+<a href="/atlas#locales">Locales en 3D</a><a href="/atlas#negocios">Implantar un negocio</a><a href="/radar#buscador">Estudiar el cambio de uso</a><a href="/comparador">Comparar barrios</a><a href="/simulador">Simulador público</a></article>
+<article><svg viewBox="0 0 32 32"><path d="M4 28h24M7 25V14m6 11V14m6 11V14m6 11V14M3 11l13-8 13 8z"/></svg>
+<h3>Compra y financiación</h3>
+<a href="/atlas#compra">Diagnóstico de compra</a><a href="/atlas#bancos">Bancos e hipotecas</a><a href="/atlas#ayudas">Ayudas y trámites</a><a href="/radar">Ventas, subastas y activos</a><a href="/radar#vigilancia">Mis alertas</a></article>
+</section>
+<section class="desk">
+<h2>Prueba el estudio de vivienda</h2><p>Los accesos al interior parten de un ejemplo editable de Badaia 21. Desde el mapa puedes seleccionar otro edificio y puerta. La distribución es una hipótesis hasta contrastarla con un plano.</p>
+<div class="actions"><a href="/formas">Seis propuestas 3D</a><a href="/comparacion">Comparar reformas</a><a href="/diagnostico">Informe de compra</a><a href="/guia">Buscar planos originales</a><a href="/ejemplos">Ejemplos y guías ↓</a></div>
+</section>
+<footer>HiriBegi · Vitoria-Gasteiz <span>Inventario de diciembre de 2026 · Los recuentos fiscales no son anuncios de venta.</span></footer>
+</main></body></html>

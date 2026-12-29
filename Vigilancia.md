@@ -1,3 +1,15 @@
+# HiriBegi en producción
+
+La web está configurada para revisar las fuentes cada tres horas mediante Vercel Cron. El horario usa UTC. Entra en **Mi radar → Vigilancia** para guardar tus criterios, pausar el proceso y activar avisos en cada dispositivo. El permiso de notificaciones es individual. Los avisos envían un recuento. Los detalles quedan en el área privada. La entrega depende del navegador y del sistema operativo. Si la entrega a un dispositivo falla, revisa el historial en el radar.
+
+El vigilante lee la última selección que se haya guardado en la nube. El presupuesto, los precios y las confirmaciones de una sesión del navegador se envían al pulsar **Guardar criterios y activar**. Los planos y otros proyectos personales continúan en el navegador. La edición es de un solo espacio privado compartido por los dispositivos autorizados. No compartas la clave con terceros.
+
+El almacén de producción utiliza dos tablas de Supabase con acceso limitado por políticas RLS y datos cifrados. No se usa la clave de servicio del proyecto. Las sesiones de Vercel usan una cookie segura y caducan en 30 días. Las variables privadas del servidor figuran en las llamadas a env del código. No las subas al repositorio, ni incluyas el atlas o el inventario en dist. El flujo de GitHub Actions y la plantilla SQL de Storage son alternativas para una instalación independiente. No ejecutes ambas programaciones a la vez.
+
+Solo se consultan ofertas de portales o carteras privadas cuando se conecta un origen autorizado. En Vercel puedes configurar las variables de entrada IMAP y HIRI_PROVEEDORES de la guía. El correo saliente se ofrece en el proceso local y en el flujo alternativo, no en la configuración de Vercel.
+
+## Alternativas de instalación
+
 # Vigilancia de HiriBegi
 
 ## Cómo recibir avisos al cerrar la aplicación

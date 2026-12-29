@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
+const {open,seal}=require('./lib/almacen.cjs');
+const {access,token,cookie,same}=require('./lib/seguridad.cjs');
+const {subOK,valid}=require('./lib/vigilar.cjs');
+process.env.HIRI_AES=crypto.randomBytes(32).toString('base64url');
+process.env.HIRI_SESSION=crypto.randomBytes(32).toString('base64url');
+const s=seal('perfil',Buffer.from('local'));
+assert.equal(open('perfil',s).toString(),'local');
+assert.throws(()=>open('otro',s));
+assert(!access({headers:{}}));
+assert(access({headers:{cookie:cookie+'='+token()}}));
+assert(!same({method:'POST',headers:{host:'example.org',origin:'https://example.net'}}));
+assert(!subOK({endpoint:'https://example.org/'}));
+assert(valid({version:1,people:{}}));assert(!valid({version:0}));
+console.log('Sesiones, cifrado, perfiles y restricciones de origen correctos.');

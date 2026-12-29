@@ -4,8 +4,8 @@ if (!js.includes('module.exports={econ:')) throw new Error('Vuelve a compilar el
 const source=js.slice(0,js.indexOf('module.exports='))+'\n'+fs.readFileSync('web/panel.js','utf8');
 const out='dist';
 fs.mkdirSync(out,{recursive:true});
-if(fs.readdirSync(out).some(f=>!['index.html','estilo.css','HiriBegi.svg','panel.js'].includes(f)))throw Error('Utiliza un directorio dist limpio.');
-for (const name of ['index.html','estilo.css'])fs.copyFileSync('web/'+name,out+'/'+name);
+if(fs.readdirSync(out).some(f=>!['index.html','simulador.html','inicio.css','inicio.js','estilo.css','entrar.html','entrar.js','avisos.js','app.webmanifest','HiriBegi.svg','panel.js'].includes(f)))throw Error('Utiliza un directorio dist limpio.');
+for (const name of ['index.html','simulador.html','inicio.css','inicio.js','estilo.css','entrar.html','entrar.js','avisos.js','app.webmanifest'])fs.copyFileSync('web/'+(name==='index.html'?'inicio.html':name==='simulador.html'?'index.html':name),out+'/'+name);
 fs.copyFileSync('HiriBegi.svg',out+'/HiriBegi.svg');
 fs.writeFileSync(out+'/panel.js',source);
-console.log('Cliente preparado. El inventario se abre solo en el dispositivo.');
+console.log('Cliente preparado. El inventario queda fuera de los archivos públicos.');

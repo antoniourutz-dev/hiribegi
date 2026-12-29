@@ -41,6 +41,8 @@ def test():
    s=csv+f'A1;venta;{ref};Ejemplo;{amount};{when};;;0;si;activa;vivienda;{regime}\n'
    rows,n=rastreo.parse_prices(s);assert n==0
    return [dict(id='qa',name='Simulación',ok=True,rows=rows,at=str(day))]
+  (base/'lib').mkdir()
+  shutil.copyfile(Path(__file__).parent/'lib/calcular.cjs',base/'lib/calcular.cjs')
   with patch.object(vigilante,'ROOT',base),patch.dict(os.environ,{'HIRI_SB_URL':'prueba','HIRI_ENVIAR':'SI','HIRI_DESTINO':'qa@example.org','HIRI_SMTP_HOST':'example.org','HIRI_SMTP_USER':'qa@example.org','HIRI_SMTP_PASSWORD':'test'}),patch('vigilante.smtplib.SMTP_SSL') as smtp:
    run=lambda f:vigilante.run({**profile,'inform':False},f,private,True)
    assert run(feed(80000,'protegida'))==0 and run(feed(80000,'pendiente'))==0

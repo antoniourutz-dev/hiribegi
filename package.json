@@ -1,0 +1,1 @@
+{"name":"hiribegi","version":"1.0.0","private":true,"scripts":{"build":"node preparar_web.cjs","test":"node test.cjs"},"engines":{"node":"24.x"},"dependencies":{"web-push":"4.0.0"}}
