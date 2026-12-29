@@ -1,4 +1,49 @@
 (()=>{
+// Extensión del estudio privado. Este adaptador se firma junto con el visor en la CSP.
+const hbAttach=`
+async function hbSketch(button){
+ if(document.getElementById('hbDrawing'))return;
+ if(UI('Studio').hidden)startStudio(chosen,'home',1,'B');
+ if(UI('Studio').hidden||!project)return;
+ endReveal();const key=projectKey,dlg=document.createElement('dialog');
+ dlg.id='hbDrawing';
+ dlg.style.cssText='position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;overflow:hidden;padding:0;border:0;margin:0;background:#f9faf7;z-index:10001;border-radius:0';
+ document.body.appendChild(dlg);dlg.innerHTML='<div style="padding:24px">Preparando el dibujo…</div>';
+ dlg.showModal();let dispose;
+ function exit(){if(dlg.open)dlg.close();dlg.remove()}
+ dlg.addEventListener('cancel',e=>{e.preventDefault();if(dispose)dispose();else exit()});
+ try{
+  const {mount}=await import('/plano.mjs');
+  if(!dlg.open)return;
+  const host=document.createElement('div');dlg.replaceChildren(host);
+  dispose=mount(host,{key,title:block.name+' · '+homeLabel(),exit,apply(data,furn){
+   if(projectKey!==key||!validProject(data))throw Error('Comprueba la vivienda y la distribución antes de aplicar.');
+   const old=clone(project);
+   try{
+    project=data;
+    for(const k of ['book','usage','deal','regime','unitName'])if(old[k]!==undefined)project[k]=old[k];
+    recalc();
+    if(roomSet.some(r=>r.area<.25||r.interrupted))throw Error('Hay una estancia demasiado pequeña o aislada.');
+    const holes=Object.entries(data.mods).filter(([,m])=>m.kind!=='solid');
+    if(holes.some(([id,m])=>!edges.some(e=>e.key===id&&e.it===m.kind&&Math.abs(e.size-m.width)<.001)))throw Error('Revisa las puertas y ventanas antes de transferir el plano.');
+    if(furn){furnishAll();recalc()}
+    if(!validProject(project))throw Error('No se pudo validar la propuesta.');
+   }catch(error){project=old;recalc();throw error}
+   record(old);bg=null;eye=null;plans=[];snapshot=null;baseDraft=null;focus='';changeMode('home');saveLocal();
+   if(!changed)message('Boceto aplicado a esta vivienda. Puedes deshacerlo o iniciar la visita.')
+  }})
+ }catch{exit();message('No se ha podido iniciar el dibujo. Vuelve a intentarlo.')}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-hb-sketch]');if(b)hbSketch(b)});
+`;
+function hbPrepare(html){
+ const marker="window.addEventListener('resize',()=>{if(!UI('Studio').hidden)";
+ return html.replace('<button data-go="scan" id="prScan">＋ Plano','<button data-hb-sketch id="hbDraw">Dibujar<span> plano</span></button><button data-go="scan" id="prScan">Foto o PDF')
+  .replace('<button data-scan="','<button data-hb-sketch class="scPortal">Dibujar plano a mano</button><button data-scan="')
+  .replace(marker,hbAttach+marker)
+}
+
+
  const $=id=>document.getElementById(id);
  const module=location.pathname.slice(1).split('/')[0];
  const atlas=module==='atlas', annexes={guia:'Buscador de planos',comparador:'Locales por barrio',formas:'Seis distribuciones en 3D',comparacion:'Comparador de reformas',diagnostico:'Ejemplo de diagnóstico',ejemplos:'Ejemplos y guías'};
@@ -41,7 +86,7 @@
    const html=await new Response(new Blob(items).stream().pipeThrough(new DecompressionStream('gzip'))).text();
    if(!/^<!doctype html>/i.test(html))throw Error();
    document.open();
-   document.write(module==='diagnostico'?html.replace('onclick="window.print()"','id="hbPrint"'):html);
+   document.write(atlas?hbPrepare(html):module==='diagnostico'?html.replace('onclick="window.print()"','id="hbPrint"'):html);
    document.close();
    const icon=document.createElement('link');
    icon.rel='icon';icon.href='/HiriBegi.svg?v=2';document.head.append(icon);
@@ -76,6 +121,12 @@
    if(atlas){
     brand(document.head,'.shell>header>svg:first-child',`
      .shell>header>svg:first-child{cursor:pointer}
+     #vStudio .vtop #hbDraw{background:#d6f4df;color:#103b35;font-weight:650;white-space:nowrap}
+     #vStudio .vtop{overflow-x:auto}
+     @media(max-width:1150px){#hbDraw span{display:none}}
+     @media(max-width:560px){#vStudio .vtop{flex-wrap:wrap;height:auto;gap:3px}#vStudio .vtop button{font-size:11px;padding:7px 5px}}
+     #hbDrawing::backdrop{background:#103b35}
+     .scPortal[data-hb-sketch]{margin-bottom:5px}
      @media(min-width:360px) and (max-width:780px){
       .shell>header{gap:9px}
       .shell>header .date{display:block;white-space:nowrap;text-decoration:none}
@@ -88,7 +139,7 @@
     if(home){home.style.cursor='pointer';home.title='Todas las herramientas';home.onclick=()=>location.assign('/');home.setAttribute('role','link');home.tabIndex=0;home.onkeydown=e=>{if(e.key==='Enter')location.assign('/')}}
     const back=document.querySelector('.shell>header .date');
     if(back){back.href='/';back.textContent='Inicio ↗'}
-    const routes={barrios:'.prNav [data-ob-open="zone"]',precios:'.prNav [data-ob-open="price"]',negocios:'.prNav [data-ob-open="biz"]',obras:'.prNav [data-ob-open="works"]',viviendas:'.prNav [data-register="home"]',ite:'#prStats',locales:'.prNav [data-local]',visita:'#vFirst',reforma:'#vDesign',decorar:'#obTry',compra:'#vDecision',bancos:'#vDecision',ayudas:'#vDecision',planos:'[data-library]:not([data-library="studio"])',foto:'[data-scan]'};
+    const routes={dibujo:'#hbDraw',barrios:'.prNav [data-ob-open="zone"]',precios:'.prNav [data-ob-open="price"]',negocios:'.prNav [data-ob-open="biz"]',obras:'.prNav [data-ob-open="works"]',viviendas:'.prNav [data-register="home"]',ite:'#prStats',locales:'.prNav [data-local]',visita:'#vFirst',reforma:'#vDesign',decorar:'#obTry',compra:'#vDecision',bancos:'#vDecision',ayudas:'#vDecision',planos:'[data-library]:not([data-library="studio"])',foto:'[data-scan]'};
     if(Object.hasOwn(routes,action))setTimeout(()=>{
       go(routes[action]);
       if(action==='bancos')go('[data-go="mx_hip"]');

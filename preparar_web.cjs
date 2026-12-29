@@ -4,7 +4,18 @@ if (!js.includes('module.exports={econ:')) throw new Error('Vuelve a compilar el
 const source=js.slice(0,js.indexOf('module.exports='))+'\n'+fs.readFileSync('web/panel.js','utf8');
 const out='dist';
 fs.mkdirSync(out,{recursive:true});
-if(fs.readdirSync(out).some(f=>!['index.html','simulador.html','inicio.css','inicio.js','estilo.css','entrar.html','entrar.js','avisos.js','app.webmanifest','HiriBegi.svg','simbolo.svg','icono-192.png','icono-512.png','panel.js'].includes(f)))throw Error('Utiliza un directorio dist limpio.');
+const drawing=['plano.html','plano.css','plano.mjs','trazo.mjs','maqueta.mjs'];
+const three=['three.module.min.js','three.core.min.js'];
+if(fs.readdirSync(out).some(f=>![...drawing,...three,'clip.mjs','licencias.txt','index.html','simulador.html','inicio.css','inicio.js','estilo.css','entrar.html','entrar.js','avisos.js','app.webmanifest','HiriBegi.svg','simbolo.svg','icono-192.png','icono-512.png','panel.js'].includes(f)))throw Error('Utiliza un directorio dist limpio.');
+for(const name of drawing)fs.copyFileSync('web/'+name,out+'/'+name);
+for(const name of three)fs.copyFileSync('node_modules/three/build/'+name,out+'/'+name);
+const clip=fs.readFileSync('node_modules/polygon-clipping/dist/polygon-clipping.umd.min.js','utf8');
+fs.writeFileSync(out+'/clip.mjs','const exports={},module={exports};\n'+clip+'\nexport default module.exports;');
+fs.writeFileSync(out+'/licencias.txt',['three','polygon-clipping','splaytree','robust-predicates'].map(pkg=>{
+ const dir='node_modules/'+pkg+'/';
+ if(pkg==='splaytree')return pkg+'\n'+fs.readFileSync(dir+'Readme.md','utf8').split('## License').at(-1);
+ return pkg+'\n'+fs.readFileSync(dir+fs.readdirSync(dir).find(x=>/^license/i.test(x)),'utf8');
+}).join('\n\n'));
 for (const name of ['index.html','simulador.html','inicio.css','inicio.js','estilo.css','entrar.html','entrar.js','avisos.js','app.webmanifest'])fs.copyFileSync('web/'+(name==='index.html'?'inicio.html':name==='simulador.html'?'index.html':name),out+'/'+name);
 fs.copyFileSync('HiriBegi.svg',out+'/HiriBegi.svg');
 const symbol=fs.readFileSync('HiriBegi.svg','utf8').replace(/<rect[^>]+\/>/,'').replace('0 0 96 96','6 6 84 84');
