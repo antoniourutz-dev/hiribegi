@@ -1,0 +1,26 @@
+# HiriBegi
+
+Radar inmobiliario de Vitoria-Gasteiz para comparar el precio de una vivienda o un local con el máximo que admite cada escenario.
+
+## Qué incluye
+
+- Simulador en el navegador para vivir, alquilar, abrir un negocio, transformar un local o plantear una vivienda con taller. Calcula la inversión, el margen de compra y el efecto de un 10 % más de obra y tres meses de retraso.
+- Consulta de los últimos cinco días de [sumarios del BOE](https://www.boe.es/datosabiertos/api/api.php) y enlaces a los expedientes. La búsqueda se centra en el órgano anunciante de Vitoria. Puede omitir bienes ubicados aquí que tramita otro juzgado. El sumario no identifica de forma fiable el bien, el precio ni la puja.
+- Lector local del fichero privado de HiriBegi. El inventario se procesa en memoria y no se envía al servidor. Los precios iniciales son un supuesto de cálculo.
+- Proceso de vigilancia independiente para carteras autorizadas, avisos privados y fuentes oficiales. El correo saliente se activa de forma expresa. No puja ni compra.
+
+## Ejecutar y desplegar
+
+Con Node.js 20 o posterior, ejecuta `node preparar_web.cjs`. Para probar el simulador estático, usa `python3 -m http.server 8080 --bind 127.0.0.1 --directory dist`. En este modo la consulta de sumarios se sustituye por un enlace de consulta manual. Para habilitar la función Python en desarrollo utiliza Vercel CLI con `vercel dev`. Puedes comprobar sus datos por separado con `python3 -c "from api.anuncios import summary; print(summary())"`.
+
+La configuración de Vercel compila únicamente la interfaz en `dist` y sirve `api/anuncios.py`. No requiere credenciales en Vercel. No publiques los ficheros privados del atlas, los mensajes, los filtros ni las claves. La versión web funciona sin acceder a ninguna cuenta.
+
+## Configurar la vigilancia
+
+Consulta [la guía de fuentes, seguridad y alertas](Vigilancia.md). El proceso se entrega desactivado. Requiere Python 3.10+, Node.js 20+ e inventario autorizado. Para revisar el motor y los conectores con mensajes ficticios ejecuta `python3 verificar_publico.py`.
+
+## Alcance
+
+Los máximos son orientativos. Contrasta los impuestos, el coste de obra, el valor de salida, la renta y los plazos. Para los locales, el cálculo de conversión es un supuesto económico fechado el 29 de diciembre de 2026. Revisa la norma aplicable, la fachada, el uso, la habitabilidad y el régimen de protección antes de tomar decisiones. [Expediente municipal de referencia](https://www.vitoria-gasteiz.org/wb021/was/contenidoAction.do?idioma=es&uid=u31039bda_1a19baaac1a__68ba).
+
+Basado en datos de la [Agencia Estatal Boletín Oficial del Estado](https://www.boe.es/). La elaboración es propia. Prevalecen las publicaciones oficiales, sus correcciones y los documentos del lote.
