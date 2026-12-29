@@ -1,0 +1,43 @@
+name: Vigilancia de HiriBegi
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */3 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: hiribegi-alertas
+  cancel-in-progress: false
+jobs:
+  comprobar:
+    if: ${{ vars.HIRI_ACTIVO == 'SI' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: vigilancia
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -V && node -v
+      - name: Examinar fuentes y avisar
+        run: |
+          test -n "$HIRI_SB_URL"
+          python3 vigilante.py --nube
+        env:
+          HIRI_ENVIAR: 'SI'
+          HIRI_SB_URL: ${{ secrets.HIRI_SB_URL }}
+          HIRI_SB_PUBLICA: ${{ secrets.HIRI_SB_PUBLICA }}
+          HIRI_SB_USUARIO: ${{ secrets.HIRI_SB_USUARIO }}
+          HIRI_SB_PASSWORD: ${{ secrets.HIRI_SB_PASSWORD }}
+          HIRI_SB_UID: ${{ secrets.HIRI_SB_UID }}
+          HIRI_INVENTARIO_SHA256: ${{ secrets.HIRI_INVENTARIO_SHA256 }}
+          HIRI_DESTINO: ${{ secrets.HIRI_DESTINO }}
+          HIRI_SMTP_HOST: ${{ secrets.HIRI_SMTP_HOST }}
+          HIRI_SMTP_USER: ${{ secrets.HIRI_SMTP_USER }}
+          HIRI_SMTP_PASSWORD: ${{ secrets.HIRI_SMTP_PASSWORD }}
+          HIRI_SMTP_DESDE: ${{ secrets.HIRI_SMTP_DESDE }}
+          HIRI_SMTP_PORT: ${{ secrets.HIRI_SMTP_PORT }}
+          HIRI_IMAP_HOST: ${{ secrets.HIRI_IMAP_HOST }}
+          HIRI_IMAP_USER: ${{ secrets.HIRI_IMAP_USER }}
+          HIRI_IMAP_PASSWORD: ${{ secrets.HIRI_IMAP_PASSWORD }}
+          HIRI_PROVEEDORES: ${{ secrets.HIRI_PROVEEDORES }}

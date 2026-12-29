@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HiriBegi · Radar inmobiliario de Vitoria-Gasteiz</title>
+<link rel="icon" href="/HiriBegi.svg"><link rel="stylesheet" href="/estilo.css"><script defer src="/panel.js"></script></head>
+<body><header><nav><img src="/HiriBegi.svg" alt="" width="45" height="45"><b>HiriBegi</b><a href="#boe">Subastas</a><button id="options">Mis alertas</button></nav></header>
+<main><div class="top"><div><p class="eyebrow">Vitoria-Gasteiz &nbsp; / &nbsp; Radar inmobiliario</p><h1>¿Hasta cuánto puedes pagar?</h1></div>
+<button id="open">＋ Abrir inventario privado</button><input id="file" type="file" accept=".gz" hidden></div>
+<div class="intro" id="mode" role="status">Simulación editable. Los importes de ejemplo no corresponden a un anuncio. Tus cálculos se quedan en esta pestaña.</div>
+<div id="lookup" hidden><label>Buscar por dirección o referencia<input id="search" type="search" placeholder="Escribe calle y portal"></label><label>Selecciona la unidad<select id="pick"></select></label></div>
+<div class="columns"><section class="panel"><div class="head"><h2>Datos del inmueble</h2><button class="link" id="reset">Restablecer</button></div>
+<div class="switch"><button data-v="home" aria-pressed="true">Vivienda</button><button data-v="shop" aria-pressed="false">Local comercial</button></div>
+<form id="fields" autocomplete="off"><div class="pair" id="primary"></div>
+<details><summary>Obra, gastos y financiación</summary><div class="pair" id="costs"></div></details>
+<details><summary>Margen y rentabilidad</summary><div class="pair" id="terms"></div></details>
+</form>
+<p class="fine" id="hint"></p>
+</section>
+<section class="results" aria-live="polite"><div id="result"></div><div id="notes"></div></section></div>
+<section class="panel" id="boe"><div class="head"><div><p class="eyebrow">Boletín Oficial del Estado</p><h2>Subastas anunciadas desde Vitoria</h2></div><a href="https://subastas.boe.es/" target="_blank" rel="noopener">Ver portal ↗</a></div>
+<p class="fine">La sede del juzgado puede ser distinta del municipio del bien. Antes de calcular una puja, verifica el lote, los derechos y las cargas.</p><div id="cases">Consultando sumarios…</div>
+<small id="state"></small></section>
+<footer>HiriBegi · Cálculo orientativo, sujeto a revisión técnica y económica. Basado en datos de la <a href="https://www.boe.es/">Agencia Estatal Boletín Oficial del Estado</a>.</footer></main>
+<dialog id="watch"><div class="head"><h2>Vigilancia de ofertas</h2><button id="close" aria-label="Cerrar">✕</button></div>
+<p>Configura dos búsquedas de venta en Vitoria-Gasteiz por proveedor. Una para vivienda y otra para local.</p>
+<div class="links"><a href="https://www.idealista.com/ayuda/articulos/como-recibir-alertas-de-busquedas-en-tu-email/">Idealista ↗</a><a href="https://ayuda.fotocasa.es/hc/es/articles/31569883716637-Crear-mis-alertas">Fotocasa ↗</a><a href="https://www.servihabitat.com/es/faqs">Servihabitat ↗</a><a href="https://www.alisedainmobiliaria.com/">Aliseda ↗</a></div>
+<p>El proceso de vigilancia revisa la carpeta de correo HiriBegi y los ficheros autorizados que conectes. Las ofertas ambiguas quedan para revisión.</p>
+<p id="alertState" role="status"></p><label class="tick"><input id="verify" type="checkbox">He verificado el precio, la unidad completa y sus cargas. Si es vivienda, he comprobado que es libre.</label>
+<button id="download" disabled>Descargar criterios privados</button>
+<p class="fine">La descarga no activa envíos. Utiliza el perfil con el vigilante privado en un equipo encendido o con el proceso programado en la nube.</p></dialog></body></html>

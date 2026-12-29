@@ -1,0 +1,11 @@
+const fs=require('node:fs');
+const js=fs.readFileSync('motor.cjs','utf8');
+if (!js.includes('module.exports={econ:')) throw new Error('Vuelve a compilar el motor');
+const source=js.slice(0,js.indexOf('module.exports='))+'\n'+fs.readFileSync('web/panel.js','utf8');
+const out='dist';
+fs.mkdirSync(out,{recursive:true});
+if(fs.readdirSync(out).some(f=>!['index.html','estilo.css','HiriBegi.svg','panel.js'].includes(f)))throw Error('Utiliza un directorio dist limpio.');
+for (const name of ['index.html','estilo.css'])fs.copyFileSync('web/'+name,out+'/'+name);
+fs.copyFileSync('HiriBegi.svg',out+'/HiriBegi.svg');
+fs.writeFileSync(out+'/panel.js',source);
+console.log('Cliente preparado. El inventario se abre solo en el dispositivo.');
