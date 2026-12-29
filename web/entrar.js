@@ -1,6 +1,49 @@
 (()=>{
 // Extensión del estudio privado. Este adaptador se firma junto con el visor en la CSP.
 const hbAttach=`
+function hbValid(p){
+ try{
+  const geom=window.hbGeo.compute(p.trazado);
+  if(!p.trazado.closed||!geom.box||Math.abs(geom.box.w-p.w)>.001||Math.abs(geom.box.d-p.d)>.001)return false;
+  const walk=(n,ref)=>n&&n.id===ref.id&&(ref.axis?n.axis===ref.axis&&walk(n.left,ref.left)&&walk(n.right,ref.right):!n.axis);
+  return !!walk(p.tree,p.trazado.tree)
+ }catch{return false}
+}
+function hbRecalc(){
+ const geom=window.hbGeo.compute(project.trazado),nodes=new Map(),dx=geom.box.x,dy=geom.box.y;
+ const local=([a,b])=>[a-dx,b-dy];
+ function scan(n){if(n.axis){scan(n.left);scan(n.right)}else nodes.set(n.id,n)}
+ scan(project.tree);
+ calculateShape();extrasM=[];
+ for(const raw of geom.rooms){
+  const poly=raw.poly.map(local),bounds=window.hbGeo.bounds(poly);
+  let usable=[[poly]],half=project.th/2;
+  for(const [a,b] of ringEdges(poly)){
+   const l=Math.hypot(a[0]-b[0],a[1]-b[1]);if(l<.0001)continue;
+   const u=half*(b[0]-a[0])/l,v=half*(b[1]-a[1])/l;
+   const t=([x,y],s,h)=>[x+u*s-v*h,y+v*s+u*h];
+   usable=polygonClipping.difference(usable,[[t(a,-1,1),t(a,-1,-1),t(b,1,-1),t(b,1,1)]])
+  }
+  for(const post of posts)if(usable.length)usable=polygonClipping.difference(usable,rectP(post.x-post.w/2,post.y-post.d/2,post.w,post.d));
+  roomSet.push({...bounds,path:[],width:bounds.w-project.th,depth:bounds.d-project.th,area:mpArea(usable),node:nodes.get(raw.n.id),mark:local(raw.at),flat:[[poly]],customPoly:poly})
+ }
+ for(const wall of geom.walls){
+  const A=getRoom(wall.r.n.id),B=wall.s?getRoom(wall.s.n.id):null;
+  const holes=wall.holes.slice().sort((a,b)=>a.a-b.a);
+  const pos=(u,v=0)=>[wall.a[0]-dx+wall.u*u-wall.v*v,wall.a[1]-dy+wall.v*u+wall.u*v];
+  const inv=(x,y)=>[(x+dx-wall.a[0])*wall.u+(y+dy-wall.a[1])*wall.v,(y+dy-wall.a[1])*wall.u-(x+dx-wall.a[0])*wall.v];
+  const angle=Math.atan2(wall.v,wall.u);
+  let a=0;
+  if(!holes.length)holes.push({kind:'solid',a:0,b:0,width:0});
+  holes.forEach((o,j)=>{
+   const b=j===holes.length-1?wall.len:(o.b+holes[j+1].a)/2;
+   edges.push({key:'wallhb'+edges.length,A,B,side:wall.side||'oblicua',a,b,L:b-a,pos:.5,max:b-a,margin:0,start:o.a,end:o.b,size:o.width,it:o.kind,axis:'h',c:0,height:Math.min(project.h,o.kind==='window'?1.35:2.08),sill:o.kind==='window'?.85:0,vent:50,hb:{pos,inv,angle}});
+   a=b
+  })
+ }
+ for(const f of project.items)fitItem(f)
+}
+
 async function hbSketch(button){
  if(document.getElementById('hbDrawing'))return;
  if(UI('Studio').hidden)startStudio(chosen,'home',1,'B');
@@ -37,6 +80,38 @@ async function hbSketch(button){
 document.addEventListener('click',e=>{const b=e.target.closest('[data-hb-sketch]');if(b)hbSketch(b)});
 `;
 function hbPrepare(html){
+ const changes=new Map([
+  ["if(!project)return;\n function walk(n,x,y,w,d,path=[]){","if(!project)return;if(project.trazado)return hbRecalc();\n function walk(n,x,y,w,d,path=[]){"],
+  ["if(!walk(p.tree,0,p.w,p.d)","if((p.trazado&&!hbValid(p))||!walk(p.tree,0,p.w,p.d)"],
+  ["if(!['x','y'].includes(n.axis)||!finite(n.t,.01,.99))return false;","if(p.trazado)return walk(n.left,depth+1,1,1)&&walk(n.right,depth+1,1,1);if(!['x','y'].includes(n.axis)||!finite(n.t,.01,.99))return false;"],
+  ["box(vert?e.c+sh:mid,vert?mid:e.c+sh,z,vert?t:to-from,vert?to-from:t,h,c)","if(e.hb){let u=e.hb.pos(mid,sh);rotateAt(...u,e.hb.angle,()=>box(0,0,z,to-from,t,h,c));return}box(vert?e.c+sh:mid,vert?mid:e.c+sh,z,vert?t:to-from,vert?to-from:t,h,c)"],
+  ["rotateAt(x,y,(vert?pi/2:0)+(vert?-.95:.95),","if(e.hb)[x,y]=e.hb.pos(e.start);rotateAt(x,y,(e.hb?e.hb.angle:vert?pi/2:0)+(vert?-.95:.95),"],
+  ["function roomExtras(r,H){","function roomExtras(r,H){if(project.trazado)return;"],
+  ["pos=(u,v=0)=>vert?[e.c+v,u]:[u,e.c+v]","pos=e.hb?e.hb.pos:(u,v=0)=>vert?[e.c+v,u]:[u,e.c+v]"],
+  ["let sel=focus===r.node.id;c.fillStyle=sel?", "if(r.customPoly){c.save();c.beginPath();r.customPoly.forEach(([a,b],i)=>i?c.lineTo(...pt(a,b)):c.moveTo(...pt(a,b)));c.closePath();c.clip()}let sel=focus===r.node.id;c.fillStyle=sel?"],
+  ["c.fillStyle='#fffef87d';c.fillRect(...pt(r.x,r.y),r.w*S,r.d*S);","c.fillStyle='#fffef87d';c.fillRect(...pt(r.x,r.y),r.w*S,r.d*S);if(r.customPoly)c.restore();"],
+  ["edge=edges.find(e=>e.axis==='h'?", "edge=edges.find(e=>e.hb?dSeg(a,b,[e.hb.pos(e.a),e.hb.pos(e.b)])<tol:e.axis==='h'?"],
+  ["roomSet.find(r=>a>=r.x&&a<=r.x+r.w&&b>=r.y&&b<=r.y+r.d)","roomSet.find(r=>r.customPoly?insideRing(a,b,r.customPoly):a>=r.x&&a<=r.x+r.w&&b>=r.y&&b<=r.y+r.d)"],
+  ["let [u,v]=e.axis==='h'?[x,y]:[y,x];","let [u,v]=e.hb?e.hb.inv(x,y):e.axis==='h'?[x,y]:[y,x];"],
+  ["if(!clearPost(eye.x,eye.y,.16))","if(r.customPoly||!clearPost(eye.x,eye.y,.16))"],
+  ["let target=door?(door.axis","let target=door?.hb?door.hb.pos((door.start+door.end)/2):door?(door.axis"],
+  ["let path=(u,v)=>{c.beginPath();if(e.axis==='h')","let path=(u,v)=>{c.beginPath();if(e.hb){c.moveTo(...e.hb.pos(u));c.lineTo(...e.hb.pos(v))}else if(e.axis==='h')"],
+  ["roomSet.find(a=>eye.x>=a.x", "roomSet.find(a=>a.customPoly?insideRing(eye.x,eye.y,a.customPoly):eye.x>=a.x"],
+  ["if(['live','day','bed','study'].includes(r.node.kind)){", "if(!r.customPoly&&['live','day','bed','study'].includes(r.node.kind)){"],
+  ["function itemInside(f,r,x=f.x,y=f.y){", "function itemInside(f,r,x=f.x,y=f.y){if(r.customPoly){const [W,D]=boxSize(f),m=project.th/2;for(let i of [-1,1])for(let j of [-1,1])if(!insideRing(r.x+x+i*(W/2+m),r.y+y+j*(D/2+m),r.customPoly))return false}"],
+  ["if(e.axis==='h')areas.push([e.start-r.x-hw", "if(e.hb){let [x,y]=e.hb.pos(e.start),[u,v]=e.hb.pos(e.end);areas.push([Math.min(x,u)-r.x-hw-.32,Math.max(x,u)-r.x+hw+.32,Math.min(y,v)-r.y-hd-.32,Math.max(y,v)-r.y+hd+.32])}else if(e.axis==='h')areas.push([e.start-r.x-hw"],
+  ["function review(full=true){", "function review(full=true){if(project?.trazado)return [{ok:null,key:'',name:'Plano de geometría libre',msg:'Verifica con un técnico los pasos, huecos, superficies e iluminación.',ref:'Boceto sin comprobación normativa'}];"],
+  ["function edgeLabel(e){", "function edgeLabel(e){if(e.hb)return (e.B?'Tabique':'Fachada')+' · '+({door:'Puerta',entry:'Acceso',window:'Ventana',solid:'Pared'})[e.it];"],
+  ["if(e){\n  let options=e.B?", "if(e?.hb)return pad(back+'<h2>Geometría libre</h2><button class=\"vwide vhot\" data-hb-sketch>Editar en Dibujar plano</button>');if(e){\n  let options=e.B?"],
+  ["function buttons(a){","function buttons(a){if(project?.trazado&&['shape','splitX','splitY','merge'].includes(a))return hbSketch();"],
+  ["function addSplit(axis){","function addSplit(axis){if(project.trazado)return hbSketch();"],
+  ["function changeField(k,s){","function changeField(k,s){if(project.trazado&&['w','h','d','th'].includes(k)){right();return hbSketch()}"],
+  ["let plan={...before,source:'lectura'","let plan={...before,trazado:undefined,source:'lectura'"],
+ ]);
+ const matcher=new RegExp([...changes.keys()].map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');
+ html=html.replace(matcher,key=>changes.get(key));
+
+
  const marker="window.addEventListener('resize',()=>{if(!UI('Studio').hidden)";
  return html.replace('<button data-go="scan" id="prScan">＋ Plano','<button data-hb-sketch id="hbDraw">Dibujar<span> plano</span></button><button data-go="scan" id="prScan">Foto o PDF')
   .replace('<button data-scan="','<button data-hb-sketch class="scPortal">Dibujar plano a mano</button><button data-scan="')
@@ -85,6 +160,7 @@ function hbPrepare(html){
    }
    const html=await new Response(new Blob(items).stream().pipeThrough(new DecompressionStream('gzip'))).text();
    if(!/^<!doctype html>/i.test(html))throw Error();
+   if(atlas)window.hbGeo=await import('/trazo.mjs');
    document.open();
    document.write(atlas?hbPrepare(html):module==='diagnostico'?html.replace('onclick="window.print()"','id="hbPrint"'):html);
    document.close();

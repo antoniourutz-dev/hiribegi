@@ -1,4 +1,4 @@
-import clip from './clip.mjs';
+import clip from 'polygon-clipping';
 export const names={neutral:'Estancia',live:'Salón',day:'Salón y cocina',bed:'Dormitorio',kitchen:'Cocina',bath:'Baño',wc:'Aseo',hall:'Entrada',study:'Estudio',laundry:'Lavadero',store:'Almacén'};
 export const colors={neutral:'#f4ecdf',live:'#f8e6c6',day:'#f8e6c6',bed:'#ecdfce',kitchen:'#e4ebdf',bath:'#d4e8eb',wc:'#d4e8eb',hall:'#f2f1e8',study:'#dbe9df',laundry:'#e2eaed',store:'#edeae2'};
 export const round=n=>Math.round(n*10000)/10000;
@@ -69,50 +69,65 @@ export function compute(p){
  const g={box,rooms,walls,cuts,area:p.closed?a:0};
  if(!p.closed){check(!p.holes.length&&!p.posts.length&&!p.tree?.axis);return g}
  check(p.ring.length>=3&&a>=1&&box.w<=35&&box.d<=35,'Cierra un contorno de al menos 1 m² y como máximo 35 × 35 m.');
- function walk(n,b,depth=0){
-  check(n&&typeof n.id==='string'&&/^e[a-z0-9]{2,36}$/i.test(n.id)&&!ids.has(n.id)&&depth<=23&&ids.size<49,'Esta división es demasiado compleja o no es válida.');ids.add(n.id);
-  let {x,y,w,d}=b;
+ function walk(n,b,shape,ancestors=[]){
+  check(n&&typeof n.id==='string'&&/^e[a-z0-9]{2,36}$/i.test(n.id)&&!ids.has(n.id)&&ancestors.length<=23&&ids.size<49,'Esta división es demasiado compleja o no es válida.');ids.add(n.id);
+  const {x,y,w,d}=b;
   if(n.axis){
-   check(['x','y'].includes(n.axis)&&finite(n.t,.01,.99),'Acerca el tabique al centro de la estancia.');
+   check(['x','y','a'].includes(n.axis),'Revisa la orientación del tabique.');
    const v=n.axis==='x',s=(v?w:d)*n.t;
-   cuts.push({n,...b,c:v?x+s:y+s});
-   walk(n.left,{x,y,w:v?s:w,d:v?d:s},depth+1);
-   walk(n.right,{x:v?x+s:x,y:v?y:y+s,w:v?w-s:w,d:v?d:d-s},depth+1);return
+   let A,B,b1,b2;
+   if(n.axis==='a'){
+    check(coord(n.a)&&coord(n.b),'Faltan los extremos del tabique.');
+    const absolute=([u,v])=>[box.x+box.w*u,box.y+box.d*v];
+    A=absolute(n.a);B=absolute(n.b);check(dist(A,B)>.001,'Alarga el trazo del tabique.');
+   }else{
+    check(finite(n.t,.01,.99),'Acerca el tabique al centro de la estancia.');
+    A=v?[x+s,y]:[x,y+s];B=v?[x+s,y+d]:[x+w,y+s];
+    b1={x,y,w:v?s:w,d:v?d:s};b2={x:v?x+s:x,y:v?y:y+s,w:v?w-s:w,d:v?d:d-s}
+   }
+   const edge=line(A,B),split={...b,n,c:v?x+s:y+s,edge};
+   cuts.push(split);
+   const length=150+dist(A,[box.x,box.y]);
+   const start=point(edge,-length),end=point(edge,length);
+   for(const side of [0,1]){
+    let k=length*(side===0?1:-1)*(n.axis==='y'?-1:1);
+    const shift=([u,v])=>[u-edge.v*k,v+edge.u*k];
+    let clipped=clip.intersection([shape],[[start,end,shift(end),shift(start)]]);
+    check(clipped.length===1&&clipped[0].length===1,'El tabique deja una zona aislada o vacía. Prueba otra posición.');
+    const poly=clipped[0][0].slice(0,-1);
+    walk(side?n.right:n.left,(side?b2:b1)||bounds(poly),poly,[...ancestors,split])
+   }
+   return
   }
   check(typeof n.kind==='string'&&Object.hasOwn(names,n.kind)&&typeof n.name==='string'&&n.name.length<=40);
-  const clipped=clip.intersection([p.ring],[[[x,y],[x+w,y],[x+w,y+d],[x,y+d]]]);
-  check(clipped.length===1&&clipped[0].length===1,'El tabique deja una zona aislada o vacía. Prueba otra posición.');
-  let poly=clipped[0][0].slice(0,-1),size=area(poly);
-  check(size>=.49&&Math.min(bounds(poly).w,bounds(poly).d)>.38,'El tabique deja un espacio demasiado estrecho.');
-  rooms.push({n,...b,poly,size,at:labelPoint(poly)})
+  const poly=shape,size=area(poly),rect=bounds(poly);
+  check(size>=.49&&Math.min(rect.w,rect.d)>.38,'El tabique deja un espacio demasiado estrecho.');
+  rooms.push({n,...b,poly,size,at:labelPoint(poly),ancestors})
  }
- walk(p.tree,box);
- const eps=.00001,eq=(x,y)=>Math.abs(x-y)<eps;
- // A shared wall is the overlap of two clipped room edges, even at T junctions.
- for(const r of rooms){
-  for(const [a,b] of segments(r.poly)){
-   if(dist(a,b)<eps)continue;
-   const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
-   if(segments(p.ring).some(([u,v])=>near(line(u,v),mid).dist<eps&&Math.abs(cross(u,v,a))<eps)){
-    const vertical=eq(a[0],b[0]),horizontal=eq(a[1],b[1]);
-    const side=vertical?(eq(a[0],box.x)?'left':eq(a[0],box.x+box.w)?'right':''):horizontal?(eq(a[1],box.y)?'top':eq(a[1],box.y+box.d)?'bottom':''):'';
-    const flip=vertical?a[1]>b[1]:a[0]>b[0];
-    walls.push(line(flip?b:a,flip?a:b,{r,side,key:side?'wall'+r.n.id+'_'+side:'',holes:[]}));continue
-   }
-   const v=eq(a[0],b[0]),k=v?0:1,l=1-k,c=a[k];
-   if(!eq(c,(v?r.x+r.w:r.y+r.d)))continue;
-   for(const s of rooms){
-    if(s===r||!eq(c,v?s.x:s.y))continue;
-    for(const [u,z] of segments(s.poly)){
-     if(!eq(c,u[k])||!eq(c,z[k]))continue;
-     const m=Math.max(Math.min(a[l],b[l]),Math.min(u[l],z[l])),M=Math.min(Math.max(a[l],b[l]),Math.max(u[l],z[l]));
-     if(M-m<eps)continue;
-     const split=cuts.find(t=>t.n.axis===(v?'x':'y')&&eq(c,t.c)&&m>=(v?t.y:t.x)-eps&&M<=(v?t.y+t.d:t.x+t.w)+eps);
-     walls.push(line(v?[c,m]:[m,c],v?[c,M]:[M,c],{r,s,split,key:'wall'+r.n.id+'_'+s.n.id,holes:[]}))
-    }
+ walk(p.tree,box,p.ring);
+ const eps=.000004,eq=(x,y)=>Math.abs(x-y)<eps;
+ // En una unión en T, cada par de estancias comparte solo su tramo de pared.
+ const outline=segments(p.ring).map(([a,b])=>line(a,b));
+ for(const [i,r] of rooms.entries())for(let [a,b] of segments(r.poly)){
+  if(dist(a,b)<eps)continue;
+  const vertical=eq(a[0],b[0]),horizontal=eq(a[1],b[1]);
+  if(vertical?a[1]>b[1]:a[0]>b[0])[a,b]=[b,a];
+  const e=line(a,b),mid=point(e,e.len/2);
+  if(outline.some(o=>near(o,mid).dist<eps&&Math.abs(o.u*e.v-o.v*e.u)<eps)){
+   const side=vertical?(eq(a[0],box.x)?'left':eq(a[0],box.x+box.w)?'right':''):horizontal?(eq(a[1],box.y)?'top':eq(a[1],box.y+box.d)?'bottom':''):'';
+   walls.push({...e,r,side,key:side?'wall'+r.n.id+'_'+side:'',holes:[]});continue
+  }
+  for(const s of rooms.slice(i+1)){
+   for(const [u,z] of segments(s.poly)){
+    if(Math.abs(cross(a,b,u))/e.len>eps||Math.abs(cross(a,b,z))/e.len>eps)continue;
+    const t=near(e,u).t,q=near(e,z).t;
+    if(Math.abs(t-q)<eps)continue;
+    const split=r.ancestors.findLast(c=>s.ancestors.includes(c));
+    walls.push(line(point(e,Math.min(t,q)),point(e,Math.max(t,q)),{r,s,split,key:'wall'+r.n.id+'_'+s.n.id,holes:[]}))
    }
   }
  }
+
  const border=walls.filter(w=>!w.s);
  for(const [i,t] of p.posts.entries()){
   check(Array.isArray(t)&&t.length===3&&finite(t[2],.1,1.5)&&coord(t.slice(0,2)));
@@ -132,6 +147,34 @@ export function divide(p,r,v,at){
  let t=v?(at-r.x)/r.w:(at-r.y)/r.d;
  Object.assign(r.n,cut(v?'x':'y',t,{...r.n},leaf()))
 }
+export function angled(n,box,a,b){
+ check(dist(a,b)>.02,'Separa los dos puntos del tabique.');
+ const local=([x,y])=>[(x-box.x)/box.w,(y-box.y)/box.d];
+ n.axis='a';n.a=local(a);n.b=local(b);delete n.t
+}
+export function splitLine(p,r,a,b){
+ Object.assign(r.n,cut('a',.5,{...r.n},leaf()));angled(r.n,bounds(p.ring),a,b)
+}
+export function adjustWall(p,n,info,a,b){
+ // Mantén los centros de los huecos vinculados a su propia pared.
+ const moved=info.walls.filter(e=>e.split?.n===n).flatMap(e=>e.holes);
+ const edge=line(a,b);
+ check(edge.len>.01,'El tabique necesita dos puntos distintos.');
+ for(const h of moved){
+  const k=(h.p[0]-a[0])*edge.u+(h.p[1]-a[1])*edge.v;
+  p.holes[h.i].p=point(edge,k)
+ }
+ angled(n,info.box,a,b)
+}
+export function cleanSketch(p){
+ function node(n){
+  if(!n.axis)return {id:n.id,kind:n.kind,name:n.name};
+  return {id:n.id,axis:n.axis,...(n.axis==='a'?{a:n.a,b:n.b}:{t:n.t}),left:node(n.left),right:node(n.right)}
+ }
+ return {version:1,closed:true,ring:p.ring,tree:node(p.tree),holes:p.holes.map(({kind,p,width})=>({kind,p,width})),posts:p.posts,h:p.h,th:p.th}
+}
+
+
 export function resize(p,w,d){
  const b=bounds(p.ring);check(finite(w,1,35)&&finite(d,1,35),'Usa medidas de 1 a 35 m.');
  const move=([x,y])=>[round((x-b.x)*w/b.w),round((y-b.y)*d/b.d)];
@@ -146,14 +189,14 @@ export function studioProject(p){
   if(n.axis)return {id:n.id,axis:n.axis,t:n.t,left:finish(n.left),right:finish(n.right)};
   return {id:n.id,kind:n.kind,name:n.name,mat:['bath','wc','laundry'].includes(n.kind)?'stone':n.kind==='kitchen'?'sand':n.kind==='bed'?'ash':'oak'}
  }
+ const advanced=g.cuts.some(c=>c.n.axis==='a')||g.walls.some(e=>e.holes.length&&(!e.key||e.holes.length>1||g.walls.some(f=>e!==f&&e.key===f.key)));
  const tree=finish(p.tree);
  const mods={};let entry='bottom';
- for(const e of g.walls)if(e.key)mods[e.key]={kind:'solid'};
- for(const e of g.walls)if(e.holes.length){
-  check(e.key&&e.holes.length===1&&!g.walls.some(f=>e!==f&&e.key===f.key&&f.len>=e.len),'El estudio admite un hueco por tramo principal horizontal o vertical. Puedes conservar este diseño en el visor 3D del boceto.');
+ if(!advanced)for(const e of g.walls)if(e.key)mods[e.key]={kind:'solid'};
+ if(!advanced)for(const e of g.walls)if(e.holes.length){
   const o=e.holes[0],margin=p.th/2+.025;
   if(o.kind==='entry')entry=e.side;
   mods[e.key]={kind:o.kind,width:o.width,pos:clamp((o.a-margin)/Math.max(.000001,e.len-2*margin-o.width),0,1),sill:o.kind==='window'?.85:0,h:o.kind==='window'?1.35:2.08}
  }
- return {version:1,w,d,h:p.h,th:p.th,tree,mods,items:[],entry,source:'boceto',regime:'reform',note:'Boceto manual sin verificar',unitName:'',shell:{kind:'custom',rings:[p.ring.map(relative)],columns:p.posts.map(q=>[...relative(q),q[2],q[2],0])}}
+ return {version:1,w,d,h:p.h,th:p.th,...(advanced?{trazado:cleanSketch(p)}:{}),tree,mods,items:[],entry,source:'boceto',regime:'reform',note:'Boceto manual sin verificar',unitName:'',shell:{kind:'custom',rings:[p.ring.map(relative)],columns:p.posts.map(q=>[...relative(q),q[2],q[2],0])}}
 }

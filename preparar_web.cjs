@@ -4,10 +4,11 @@ if (!js.includes('module.exports={econ:')) throw new Error('Vuelve a compilar el
 const source=js.slice(0,js.indexOf('module.exports='))+'\n'+fs.readFileSync('web/panel.js','utf8');
 const out='dist';
 fs.mkdirSync(out,{recursive:true});
-const drawing=['plano.html','plano.css','plano.mjs','trazo.mjs','maqueta.mjs'];
+const drawing=['plano.html','plano.css','plano.mjs','trazo.mjs','maqueta.mjs','nube.mjs','pulso.mjs'];
 const three=['three.module.min.js','three.core.min.js'];
 if(fs.readdirSync(out).some(f=>![...drawing,...three,'clip.mjs','licencias.txt','index.html','simulador.html','inicio.css','inicio.js','estilo.css','entrar.html','entrar.js','avisos.js','app.webmanifest','HiriBegi.svg','simbolo.svg','icono-192.png','icono-512.png','panel.js'].includes(f)))throw Error('Utiliza un directorio dist limpio.');
 for(const name of drawing)fs.copyFileSync('web/'+name,out+'/'+name);
+fs.writeFileSync(out+'/trazo.mjs',fs.readFileSync('web/trazo.mjs','utf8').replace("'polygon-clipping'","'./clip.mjs'"));
 for(const name of three)fs.copyFileSync('node_modules/three/build/'+name,out+'/'+name);
 const clip=fs.readFileSync('node_modules/polygon-clipping/dist/polygon-clipping.umd.min.js','utf8');
 fs.writeFileSync(out+'/clip.mjs','const exports={},module={exports};\n'+clip+'\nexport default module.exports;');
