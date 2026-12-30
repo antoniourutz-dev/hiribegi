@@ -51,7 +51,11 @@ export function mount(host,ctx=null){
  <div id="extras">${button('sample','Probar el ejemplo en L')}</div>
  <p class="local">Boceto orientativo entre ejes. Guardado local en este navegador. Usa Proyectos para continuar en otro dispositivo. <a href="/licencias.txt" target="_blank" rel="noopener">Licencias</a></p></aside>
  </main></div><dialog id="cloudPanel"></dialog><dialog id="modal"></dialog><input id="file" type="file" accept=".json,application/json" hidden>`;
- const art=$('art'),view=makeView($('canvas')),modal=$('modal');
+ const art=$('art'),modal=$('modal');
+ // Con una galería abierta de inicio, el editor queda detrás del diálogo.
+ // Esperar al regreso al plano para crear su segundo contexto gráfico.
+ let view=null;
+ const editor=()=>view??=makeView($('canvas'));
  let p,g,tool='select',axis='x',sel=null,scene=false,past=[],future=[],zoom=1,offset=[0,0],drag=null,ghost=null,temp=null,toast,example=false,low=true,destroyed=false;
  const load=k=>{try{const data=localStorage.getItem(k);if(data){const obj=JSON.parse(data);compute(obj);return obj}}catch{}};
  p=load(key);if(!p){p=ctx?blank():sample();example=!ctx}
@@ -89,7 +93,7 @@ export function mount(host,ctx=null){
  const cloud=projects({root,read:()=>p,openProject:(n,accept)=>replace(n,false,accept),title:'Mi vivienda',alert:warn,standalone:!ctx});
  function stopLive(){
   clearTimeout(preview);preview=0;latest=null;
-  if(liveDirty){view.build(p,g);liveDirty=false}
+  if(liveDirty){editor().build(p,g);liveDirty=false}
   $('mini').hidden=!p.closed
  }
  function live(fn){
@@ -99,7 +103,7 @@ export function mount(host,ctx=null){
    try{
     const next=latest(),info=compute(next);
     if(!next.closed)return;
-    $('mini').hidden=false;view.build(next,info,[]);liveDirty=true
+    $('mini').hidden=false;editor().build(next,info,[]);liveDirty=true
    }catch{if(liveDirty)stopLive()}
   },Math.max(0,55-(performance.now()-liveAt)))
  }
@@ -109,7 +113,7 @@ export function mount(host,ctx=null){
  function interpret(){
   try{
    proposal=infer(ink,smooth,unit());const b=compute(proposal);
-   $('mini').hidden=false;view.build(proposal,b);liveDirty=true;
+   $('mini').hidden=false;editor().build(proposal,b);liveDirty=true;
    $('proposal').textContent=proposal.ring.length+' esquinas · '+fmt(b.area)+' m² aprox.';
    $('acceptInk').disabled=false
   }catch(e){proposal=null;$('proposal').textContent=e.message;$('acceptInk').disabled=true;stopLive()}
@@ -195,7 +199,7 @@ export function mount(host,ctx=null){
  }
  function commit(next,after,reset=false){
   const calc=compute(next);clearInk();historyPut();lastStroke=null;strokeInfo="";p=next;g=calc;example=false;
-  sel=null;ghost=null;temp=null;if(reset){zoom=1;offset=[0,0];tool=p.closed?'select':'draw';scene=false;view.reset()}
+  sel=null;ghost=null;temp=null;if(reset){zoom=1;offset=[0,0];tool=p.closed?'select':'draw';scene=false;editor().reset()}
   after?.();refresh();save()
  }
  function undo(redo=false){
@@ -356,7 +360,7 @@ export function mount(host,ctx=null){
   const parent=scene?$('model'):$('mini');if($('canvas').parentElement!==parent)parent.append($('canvas'));
  }
  function refresh(build=true){
-  panel();hint();paint();if(build)view.build(p,g);else view.draw()
+  panel();hint();paint();if(build)editor().build(p,g);else editor().draw()
  }
  function field(k,v,previewOnly=false){
   if(k==='angle'){axis='a';angle=Number(v);panel();return}
@@ -407,13 +411,15 @@ export function mount(host,ctx=null){
   if(!example&&p.ring.length)confirmBox('¿Cambiar de boceto?','Se sustituirá el borrador de este navegador. Descarga una copia antes de continuar si quieres conservarlo.','Continuar',exec);else exec()
  }
  function changeZoom(n){
-  if(scene)view.scale(n);else{zoom=clamp(zoom*n,.48,5);paint()}
+  if(scene)editor().scale(n);else{zoom=clamp(zoom*n,.48,5);paint()}
  }
  function activate(k){
   if(k==='ideas'||k==='request'||k==='visit'){
    check(p.closed,'Cierra el contorno primero.');
    stopLive();
-   return gallery(root,p,next=>{commit(next,null,true);$('side').scrollTop=0},k==='request',k==='visit')
+   return gallery(root,p,next=>{commit(next,null,true);$('side').scrollTop=0},k==='request',k==='visit',()=>{
+    if(!view&&!destroyed)refresh()
+   })
   }
   if(k==='inside'){
    check(p.closed,'Cierra el contorno primero.');clearInk();drawing=[];lastStroke=null;strokeInfo='';gesture='auto';sel=ghost=null;tool='inside';scene=false;refresh(false);$('side').scrollTop=0;return
@@ -427,7 +433,7 @@ export function mount(host,ctx=null){
   if(k==='plan'&&tool==='ink')k=p.closed?'select':'draw';
   if(Object.hasOwn(tools,k)){clearInk();sel=ghost=null;tool=k;scene=false;refresh(false);$('side').scrollTop=0;return}
   if(k.startsWith('room:')){scene=false;tool='select';sel={type:'room',id:k.slice(5)};refresh(false);$('side').scrollTop=0;return}
-  if(k==='low'){low=view.toggle();panel();return}
+  if(k==='low'){low=editor().toggle();panel();return}
   if(k==='back')return exit();
   if(k==='undo'||k==='redo')return undo(k==='redo');
   if(k==='apply'){
@@ -451,9 +457,9 @@ export function mount(host,ctx=null){
   if(k==='remove')return remove();
   if(k==='vertical'||k==='horizontal'){axis=k==='vertical'?'x':'y';panel();return}
   if(k==='scene'||k==='plan'){
-   scene=k==='scene';ghost=null;refresh(false);$('side').scrollTop=0;if(scene)view.rise();return
+   scene=k==='scene';ghost=null;refresh(false);$('side').scrollTop=0;if(scene)editor().rise();return
   }
-  if(k==='fit'){zoom=1;offset=[0,0];view.reset();paint();return}
+  if(k==='fit'){zoom=1;offset=[0,0];editor().reset();paint();return}
   if(k==='minus'||k==='plus')return changeZoom(k==='plus'?1.22:1/1.22);
   if(k==='export'){
    const link=document.createElement('a');link.download='HiriBegi-Plano.json';link.href=URL.createObjectURL(new Blob([JSON.stringify(p)],{type:'application/json'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),4000);return
@@ -584,10 +590,13 @@ export function mount(host,ctx=null){
  }
  const observer=new ResizeObserver(()=>paint());observer.observe(art);
  function exit(){
-  destroyed=true;clearTimeout(preview);cloud.destroy();observer.disconnect();view.destroy();clearTimeout(toast);window.removeEventListener('keydown',keyboard,true);ctx?.exit()
+  destroyed=true;clearTimeout(preview);cloud.destroy();observer.disconnect();view?.destroy();clearTimeout(toast);window.removeEventListener('keydown',keyboard,true);ctx?.exit()
  }
- window.addEventListener('keydown',keyboard,true);refresh();$('save').textContent=example?'Ejemplo editable':p.ring.length?'Guardado en este navegador':'Nuevo boceto';
- if(!ctx&&['#reformas','#disenar','#visita'].includes(location.hash)){
+ const direct=!ctx&&['#reformas','#disenar','#visita'].includes(location.hash);
+ window.addEventListener('keydown',keyboard,true);
+ if(!direct||!p.closed)refresh();
+ $('save').textContent=example?'Ejemplo editable':p.ring.length?'Guardado en este navegador':'Nuevo boceto';
+ if(direct){
   if(p.closed)activate(location.hash==='#disenar'?'request':location.hash==='#visita'?'visit':'ideas');else warn('Cierra el contorno para comparar reformas en 3D.')
  }
  return exit

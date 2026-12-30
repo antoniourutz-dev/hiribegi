@@ -17,7 +17,7 @@ function map(g){
  ${g.walls.map(e=>`<path d="M${e.a}L${e.b}" stroke="#34584c" stroke-width="${t*.5}"/>`).join('')}
  <g id="eye"><path d="M0 0L1 -.6L1 .6Z" fill="#247a69" opacity=".3"/><circle r=".24" fill="#f2ae54" stroke="#15433a" stroke-width=".08"/></g></svg>`
 }
-export function gallery(root,plan,accept,ask=false,visit=false){
+export function gallery(root,plan,accept,ask=false,visit=false,onClose=null){
  const d=document.createElement('dialog');d.className='gallery';d.setAttribute('aria-label','Reformas en 3D');
  root.append(d);
  d.innerHTML='<div class="preparing">Preparando las distribuciones y el mobiliario…</div>';
@@ -31,7 +31,7 @@ export function gallery(root,plan,accept,ask=false,visit=false){
  let animate=!reduced;
  try{if(!reduced)animate=localStorage.getItem('hiribegi:efecto')!=='off'}catch{}
  const clear=()=>view?.stop();
- const close=()=>{panel?.close();clear();window.removeEventListener('blur',clear);view?.destroy();if(d.open)d.close();d.remove()};
+ const close=()=>{panel?.close();clear();window.removeEventListener('blur',clear);view?.destroy();if(d.open)d.close();d.remove();if(onClose)queueMicrotask(onClose)};
  d.oncancel=e=>{e.preventDefault();if(panel?.open){if(!panel.locked)panel.close();return}close()};
  window.addEventListener('blur',clear);
  function render(){
