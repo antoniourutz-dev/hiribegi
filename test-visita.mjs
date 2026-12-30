@@ -88,3 +88,19 @@ initial.probe(65,false);assert.equal(initial.tier,0);
 const blocked=pacing();blocked.probe(145,true);assert.equal(blocked.tier,0);
 ready=false;q.submitted();assert.ok(q.ready(true));q.submitted();
 assert.equal(q.ready(true),false);ready=true;assert.ok(q.ready());assert.equal(deletes,3);
+
+// Se suelta el mando antes de que termine de dibujarse el primer fotograma.
+import {navigator3D} from './web/movimiento.mjs';
+let next,ok=false,travel=0,frames=0;
+globalThis.matchMedia=()=>({matches:false});
+globalThis.requestAnimationFrame=fn=>{next=fn;return 1};
+globalThis.cancelAnimationFrame=()=>{};
+const nav=navigator3D({move(d){travel+=d},look(){}},()=>frames++,()=>{},()=>1,()=>ok);
+nav.stick(0,-1);
+const time=performance.now();
+for(let i=1;i<=27;i++)next(time+i*16);
+nav.stick(0,0);
+assert.equal(frames,0);assert.ok(travel>0&&travel<.10);
+ok=true;next(time+500);assert.equal(frames,1);
+assert.ok(travel<.10);nav.stop();
+console.log('Gesto breve conservado con 500 ms de demora sin atravesar la habitación.');

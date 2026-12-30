@@ -36,20 +36,28 @@ export const directions={w:'up',s:'down',a:'left',d:'right',arrowup:'up',arrowdo
 export function navigator3D(tour,redraw,settled,pace,canDraw=()=>true){
  const control=steering(tour,matchMedia('(prefers-reduced-motion: reduce)').matches,pace);
  const pressed=new Map(),taps=new Map();
- let frame=0,at=0,quiet=0;
+ let frame=0,at=0,quiet=0,used=0;
+ // Conservar los toques breves incluso si se suelta el mando antes del próximo dibujo.
+ // Un atasco no puede acumular más de 64 ms de paso entre dos imágenes.
+ function integrate(now){
+  const ms=Math.min(64-used,Math.max(0,now-at));
+  at=Math.max(at,now);
+  if(ms<=0)return true;
+  const more=control.advance(ms/1000);
+  if(more)used+=ms;
+  return more
+ }
  function step(now){
-  // No acumular metros ni giros de teclado invisibles mientras la GPU va retrasada.
-  // El integrador limita el paso al reanudar, conservando el gesto del puntero.
+  const more=integrate(now);
   if(!canDraw()){frame=requestAnimationFrame(step);return}
-  const dt=Math.max(1,now-at);at=now;
-  const more=control.advance(dt/1000);
-  redraw(now);
+  used=0;redraw(now);
   frame=more?requestAnimationFrame(step):0;
   if(!frame){control.stop();quiet=setTimeout(settled,240)}
  }
+ function lift(k){if(frame)integrate(performance.now());control.release(k)}
  function wake(){
   clearTimeout(quiet);
-  if(!frame){at=performance.now()-12;frame=requestAnimationFrame(step)}
+  if(!frame){used=0;at=performance.now()-12;frame=requestAnimationFrame(step)}
  }
  return {
   press(k){
@@ -60,10 +68,10 @@ export function navigator3D(tour,redraw,settled,pace,canDraw=()=>true){
   release(k){
    if(!pressed.has(k))return;
    const remaining=76-(performance.now()-pressed.get(k));pressed.delete(k);
-   if(remaining>0)taps.set(k,setTimeout(()=>{taps.delete(k);control.release(k)},remaining));
-   else control.release(k)
+   if(remaining>0)taps.set(k,setTimeout(()=>{taps.delete(k);lift(k)},remaining));
+   else lift(k)
   },
-  stick(x,y){control.stick(x,y);wake()},
+  stick(x,y){if(frame&&!x&&!y)integrate(performance.now());control.stick(x,y);wake()},
   drag(x,y){control.drag(x,y);wake()},
   scroll(n){control.scroll(n);wake()},
   stop(){
