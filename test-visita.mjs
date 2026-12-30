@@ -46,3 +46,45 @@ const reduced=steering(v,true);
 reduced.press('up');reduced.advance(.016);reduced.release('up');
 const target={...v.camera};reduced.advance(.016);assert.deepEqual(target,v.camera);
 console.log('Movimiento de cámara, frenado, diagonales y obstáculos comprobados entre 24 y 144 Hz simulados.');
+
+import {pacing,queue} from './web/ritmo.mjs';
+function thumb(rate,x,y,pace=1){
+ let X=0,Z=0;
+ const ctrl=steering({look(){},move(f,s){X+=s;Z+=f}},false,()=>pace);
+ ctrl.stick(x,y);
+ for(let i=0;i<rate;i++)ctrl.advance(1/rate);
+ return [X,Z]
+}
+const length=point=>Math.hypot(...point);
+for(const rate of [24,30,60,90,120,144]){
+ const full=thumb(rate,0,-1);
+ assert.ok(full[1]>1.35&&full[1]<1.4);
+ assert.ok(length(thumb(rate,.05,.01))===0);
+ assert.ok(length(thumb(rate,0,-.4))<.32);
+ assert.ok(Math.abs(length(thumb(rate,1,-1))-length(full))<1e-8);
+ assert.ok(Math.abs(length(thumb(rate,0,-1,.54))-.54*length(full))<1e-8);
+ assert.ok(Math.abs(length(full)-length(thumb(60,0,-1)))<1e-8)
+}
+const pace=pacing();
+assert.equal(pace.tier,2);
+pace.sample(108);assert.equal(pace.tier,0);
+for(let i=0;i<35;i++)pace.sample(16);
+assert.equal(pace.tier,0);
+pace.sample(16);assert.equal(pace.tier,1);
+for(let i=0;i<400;i++)pace.sample(13);
+assert.equal(pace.tier,4);
+assert.ok(3840*2160*pace.scale(3840,2160,3)**2<1780001);
+pace.sample(33);pace.pause();pace.sample(33);assert.equal(pace.tier,4);
+let ready=false,deletes=0;
+const gl={isContextLost:()=>false,flush(){},deleteSync(){deletes++},TIMEOUT_EXPIRED:1,
+ fenceSync:()=>({}),clientWaitSync(sync,flags,timeout){assert.equal(timeout,0);return ready?2:1}};
+const q=queue(gl);q.submitted();
+assert.equal(q.ready(),false);assert.equal(deletes,0);
+ready=true;assert.ok(q.ready());assert.equal(deletes,1);q.clear();assert.equal(deletes,1);
+console.log('Mando proporcional, niveles de detalle y espera gráfica sin bloqueo correctos.');
+
+const initial=pacing();initial.probe(65,true);assert.equal(initial.tier,2);
+initial.probe(65,false);assert.equal(initial.tier,0);
+const blocked=pacing();blocked.probe(145,true);assert.equal(blocked.tier,0);
+ready=false;q.submitted();assert.ok(q.ready(true));q.submitted();
+assert.equal(q.ready(true),false);ready=true;assert.ok(q.ready());assert.equal(deletes,3);

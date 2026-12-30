@@ -26,6 +26,13 @@ export function decorate(f,emit,H){
   const sink=type==='basin',n=Math.max(1,Math.round(w/.58));
   const size=w/n,b=d/2;
   add(0,0,.018,w-.08,d-.08,.12,ink);add(0,-.013,.115,w,d-.048,.734,'#846848',1);
+  if(type==='kitchen'&&w>2){
+   const at=(n-1.5)*size-w/2;
+   add(at,b+.009,.135,size-.011,.035,.689,'#292929',0,.01,.58);
+   add(at,b+.031,.201,size-.089,.011,.416,'#384041',0,0,.8);
+   add(at,b+.041,.657,size-.075,.047,.021,'#a6a6a2',0,.006,.78);
+   for(const j of [-1,1])add(at+.175*j,b+.04,.745,.045,.032,.045,ink,0,.016,.68);
+  }
   add(0,0,.85,w+.024,d+.033,.055,white,5,.008,.68);
   for(let i=0;i<n;i++){
    const t=(i+.5)*size-w/2;
@@ -94,8 +101,6 @@ export function decorate(f,emit,H){
    add(w*i*.235,-d*.335,.542,w>1.28?w*.43:.713,.428,.21,white,3,.105,.23,i*.05);
    add(w*i*.147,-d*.235,.638,.388,.162,.254,i===-1?accent:honey,3,.079,.48,-i*.1)
   }
-  add(0,d*.308,.62,w+.045,.525,.073,color,3,.032);
-  for(let i=0;i<6;i++)add(0,d*.398-.018*i,.695,w+.024,.008,.003,i%2?honey:linen,3);
   return
  }
  if(type==='dining'||type==='coffee'){
@@ -142,7 +147,17 @@ export function decorate(f,emit,H){
    for(const a of [-1,1])add(u+a*.155,q+i*.165,.458,.032,.043,.363,wood,1,.014,.1,.079*i);
    add(u,q+i*.18,.482,.407,.082,.452,cover,3,.032,.1,.079*i);
    proxy=false;
-   drum(u,i*D*.263,.794,.221,.012,white);drum(u,i*D*.263,.807,.179,.005,stone)
+   const y=.795,z=i*D*.263;
+   add(u,z,y,.398,.304,.004,'#bc9774',3,0,.55);
+   drum(u,z,y+.005,.221,.012,white);drum(u,z,y+.017,.179,.005,stone);
+   for(const k of [-1,1]){
+    const x=u+k*.151;
+    add(x,z,y+.005,.012,.178,.006,'#aea8a0',0,0,.84);
+    if(k*i<0)for(let l=-1;l<=1;l++)add(x+l*.006,z-i*.081,y+.011,.003,.041,.002,'#adaca4',0,0,.8);
+    else add(x-.004,z-i*.056,y+.011,.018,.078,.003,'#c1bdb5',0,0,.84)
+   }
+   drum(u+.134,z-i*.133,y+.005,.067,.077,'#748e87');
+   drum(u+.134,z-i*.133,y+.082,.054,.001,'#463528')
   }
   if(H>2.24){
    drum(0,0,H-.063,.13,.06,ink);drum(0,0,1.764,.014,H-1.79,ink);
@@ -154,7 +169,9 @@ export function decorate(f,emit,H){
  if(type==='night'||type==='side'){
   add(0,0,.05,w,d,.456,wood,1,.021);
   for(const j of [.066,.283]){add(0,d*.485,j,w-.019,.027,.207,linen);drum(0,d*.52,j+.07,.04,.044,brass)}
-  drum(0,0,.51,.168,.03,ink);drum(0,0,.54,.028,.218,brass);drum(0,0,.703,.244,.191,'#fff1c8');
+  drum(0,0,.51,.168,.03,ink);drum(0,0,.54,.028,.218,brass);
+  add(0,0,.702,.245,.245,.19,'#fff1c8',3,0,2,0,0,'pot');
+  drum(0,0,.891,.246,.007,brass);
   return
  }
  if(type==='media'){

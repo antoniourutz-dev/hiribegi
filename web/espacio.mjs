@@ -9,7 +9,7 @@ export function layoutState(g){
  for(const e of g.walls)if(e.s)for(const h of e.holes)if(h.kind==='door')
   doors.push({e,h,a:g.rooms.indexOf(e.r),b:g.rooms.indexOf(e.s)});
  const closed=new Set();
- const state={rev:0,camera:0,time:0,rooms,doors,closed,room:0,hd:true,
+ const state={rev:0,camera:0,time:0,rooms,doors,closed,room:0,hd:true,pace:1,straight:true,
   nearby(i){return doors.filter(d=>d.a===i||d.b===i)},
   windows(i){return g.walls.some(e=>e.r===g.rooms[i]&&e.holes.some(h=>h.kind==='window'))},
   toggle(d,eye){
@@ -19,7 +19,7 @@ export function layoutState(g){
    closed.add(d.h);return true
   },
   reset(){
-   state.camera=0;state.follow=null;state.time=0;closed.clear();state.hd=true;
+   state.camera=0;state.follow=null;state.time=0;closed.clear();state.hd=true;state.pace=1;state.straight=true;
    for(const r of rooms)Object.assign(r,{light:false,blind:false,floor:0,fabric:0,paint:0})
   }
  };
@@ -31,7 +31,7 @@ export const contains=(r,q)=>r.shapes?r.shapes.some(([outline,...voids])=>inside
 // Cada celda almacena la luz recibida, estancia, atenuación de la lámpara y oclusión lateral.
 export function bakeField(g){
  const b=g.box,S=Math.min(9,148/Math.max(b.w,b.d)),w=Math.max(2,Math.ceil(b.w*S)),h=Math.max(2,Math.ceil(b.d*S));
- const N=w*h,raw=new Uint8Array(N*4),direct=new Float32Array(N),rooms=new Int16Array(N).fill(-1);
+ const N=w*h,aerial=new Uint8Array(N*4),raw=new Uint8Array(N*4),direct=new Float32Array(N),rooms=new Int16Array(N).fill(-1);
  const windows=g.rooms.map(r=>g.walls.filter(e=>e.r===r).flatMap(e=>e.holes.filter(o=>o.kind==='window')));
  const gaps=[];
  for(const e of g.walls)if(e.s)for(const o of e.holes)if(o.kind==='door'||o.kind==='open')gaps.push([g.rooms.indexOf(e.r),g.rooms.indexOf(e.s),o]);
@@ -46,13 +46,16 @@ export function bakeField(g){
     const i=x+z*w,P=[X(i),Z(i)];
     if(!contains(room,P))continue;
     rooms[i]=r;
-    let d=0;
+    let d=0,wx=0,wz=0;
     for(const o of windows[r]){
      const dx=P[0]-o.p[0],dz=P[1]-o.p[1];
      if(!contains(room,[o.p[0]+dx*.5,o.p[1]+dz*.5]))continue;
-     d+=Math.min(1.3,o.width*.7)/(1+.44*(dx*dx+dz*dz))
+     const v=Math.min(1.3,o.width*.7)/(1+.44*(dx*dx+dz*dz));
+     d+=v;const unit=v/Math.max(.15,Math.hypot(dx,dz));wx-=dx*unit;wz-=dz*unit
     }
     direct[i]=Math.min(1,d);
+    aerial[i*4]=Math.round(128+126*wx/Math.max(.13,d));
+    aerial[i*4+1]=Math.round(128+126*wz/Math.max(.13,d));
     raw[i*4+1]=Math.min(255,r+1);
     raw[i*4+2]=Math.round(255/(1+.43*((P[0]-room.at[0])**2+(P[1]-room.at[1])**2)));
     raw[i*4+3]=255
@@ -87,29 +90,44 @@ export function bakeField(g){
   const old=a;a=next;next=old
  }
  for(let i=0;i<N;i++)raw[4*i]=Math.round(255*Math.sqrt(a[i]));
- return {w,h,raw}
+ return {w,h,raw,aerial}
 }
 export function cameraPose(tour,state,p,g,items,aspect){
  const eye=tour.camera,{x,z,y,yaw,pitch}=eye,c=Math.cos(yaw),s=Math.sin(yaw);
- const fov=clamp(2*Math.atan(.97/aspect)*180/Math.PI,62,86);
+ const fov=clamp(2*Math.atan(.94/aspect)*180/Math.PI,60,88);
  if(state.camera!==1)state.follow=null;
  if(state.camera===3){
   const b=g.box,cy=Math.max(b.d,b.w/aspect)*1.045+.25;
   return {x:b.x+b.w/2,z:b.y+b.d/2+.001,y:cy+2,aim:[b.x+b.w/2,0,b.y+b.d/2],fov:56,cut:true}
  }
- if(state.camera!==1)return {x,y,z,aim:[x+c,y+Math.tan(pitch),z+s],fov:state.camera===2?Math.min(109,fov+28):fov};
+ if(state.camera!==1){
+  const lens=state.camera===2?Math.min(105,fov+23):fov;
+  // Mantener la vertical cerca del horizonte y recuperar inclinación al mirar al suelo.
+  const bias=state.straight?clamp(pitch,-.21,.21):0;
+  const shift=bias?-.5*Math.tan(bias)/Math.tan(lens*Math.PI/360):0;
+  return {x,y,z,aim:[x+c,y+Math.tan(pitch-bias),z+s],fov:lens,shift}
+ }
  // Cámara de seguimiento con una sonda entre la espalda y el objetivo.
- let reach=.05;
+ let reach=.025;
  const wish=clamp(2.07-pitch*.7,1.18,2.46);
  for(let d=.09;d<wish;d+=.075){
   const q=[x-c*d,z-s*d];
-  if(!tour.clear(q))break;
-  reach=d
+  if(!tour.clear(q)){
+   let high=d;
+   for(let j=0;j<5;j++){
+    const m=(reach+high)/2;
+    if(tour.clear([x-c*m,z-s*m]))reach=m;else high=m
+   }
+   break
+  }
+  reach=d;
+  if(d+.075>=wish&&tour.clear([x-c*wish,z-s*wish]))reach=wish
  }
  // El retroceso se frena al alejarse de obstáculos, pero nunca atraviesa un muro.
  const now=performance.now();
- if(state.follow&&now-state.follow.at<180){
-  reach=Math.min(reach,state.follow.reach+Math.max(0,now-state.follow.at)*.0034)
+ if(state.follow&&reach>state.follow.reach){
+  const dt=Math.max(0,Math.min(52,now-state.follow.at));
+  reach=state.follow.reach+Math.min(dt*.0036,(reach-state.follow.reach)*(1-Math.exp(-dt/95)))
  }
  state.follow={at:now,reach};
  const lift=clamp(1.92+Math.max(0,1.3-reach)*.52-pitch*.48,1.43,p.h-.115);

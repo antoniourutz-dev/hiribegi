@@ -76,11 +76,12 @@ export function gallery(root,plan,accept,ask=false,visit=false,onClose=null,book
   }
   $('#eye').setAttribute('transform',`translate(${cam.x} ${cam.z}) rotate(${cam.yaw*180/Math.PI}) scale(${scale})`)
  }
- function enter(i){
+ function enter(i,full=false){
   if(i==null){const r=all[ix].g.rooms.findIndex(r=>['live','day'].includes(r.n.kind));i=Math.max(0,r)}
   if(showBase)play();
   if(!walk){
-   $('[data-g=expand]').textContent='Ampliar';$('[data-g=expand]').setAttribute('aria-pressed','false');
+   d.classList.toggle('immersive',full);
+   $('[data-g=expand]').textContent=full?'Ver panel':'Ampliar';$('[data-g=expand]').setAttribute('aria-pressed',String(full));
    walk=true;person=-1;d.classList.add('walking');view.walk(true,update,i);
    $('.gHint').textContent='Arrastra para mirar · Mueve con las flechas o WASD'
   }else view.jump(i);
@@ -94,7 +95,7 @@ export function gallery(root,plan,accept,ask=false,visit=false,onClose=null,book
   const k=keys[e.key.toLowerCase()];
   if($('.gConfirm')&&!$('.gConfirm').hidden){if(e.key==='Escape'){e.preventDefault();$('.gConfirm').hidden=true}return}
   if(walk&&e.key==='Escape'){e.preventDefault();leave();return}
-  if(!walk||!k)return;
+  if(!walk||!k||e.metaKey||e.altKey||e.ctrlKey)return;
   e.preventDefault();view.press(k)
  };
  d.onkeyup=e=>view?.release(keys[e.key.toLowerCase()]);
@@ -180,7 +181,7 @@ export function gallery(root,plan,accept,ask=false,visit=false,onClose=null,book
    view=makeView($('.gCanvas'),$('.spark'),book);
    if(visit){
     render();const o=all[ix];view.build(o.p,o.g,o.items,true);
-    enter();$('[data-g=expand]').click()
+    enter(null,true)
    }else{play();$('.gView').focus();if(ask)panel.show()}
   }catch(error){d.innerHTML='<div class="preparing">'+esc(error.message||'Revisa la geometría del plano.')+btn('close','Volver al plano')+'</div>'}
  }));

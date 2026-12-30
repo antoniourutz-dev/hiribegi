@@ -32,7 +32,7 @@ export function sunlight(g,H,geo,uniforms){
  world.add(architecture);
  const panel=new T.BoxGeometry(),opaque=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide});
  const doors=[];
- let target=null,stamp='';
+ let target=null,stamp='',revision=-1;
  Object.assign(uniforms,{
   sunDir:{value:source},sunMatrix:{value:matrix},sunDepth:{value:null},
   sunStep:{value:0},sunReady:{value:0}
@@ -68,9 +68,9 @@ export function sunlight(g,H,geo,uniforms){
     geo.setDrawRange(0,geo.index.count);renderer.setRenderTarget(target);renderer.render(world,cam);stamp=key
    }finally{renderer.setRenderTarget(previous);geo.setDrawRange(0,count)}
   }
-  uniforms.sunReady.value=1
+  revision=state.rev;uniforms.sunReady.value=1
  }
- return {prepare,dispose(){material.dispose();panel.dispose();opaque.dispose();target?.dispose();world.clear()}}
+ return {prepare,reuse(state){uniforms.sunReady.value=target&&revision===state.rev&&state.time!==2?1:0},dispose(){material.dispose();panel.dispose();opaque.dispose();target?.dispose();world.clear()}}
 }
 export const sunlightGLSL=`
  uniform vec3 sunDir;

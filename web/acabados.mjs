@@ -43,7 +43,7 @@ export function finishes(){
      v=226+((x+y)%2?10:-10)+Math.sin(x*1.64)*5+Math.cos(y*1.75)*8+(rand()-.5)*32;
      if(id===8){
       const edge=Math.min(x,y,511-x,511-y);
-      if(edge<14||edge>23&&edge<27||Math.abs((Math.abs(x-256)+Math.abs(y-256))%104-52)<4)v*=.69
+      if(edge<14||edge>23&&edge<27||Math.abs((Math.abs(x-256)+Math.abs(y-256))%104-52)<2)v*=.8
      }
     }else if(id===4||id===5){
      const t=Math.sin(x*.014+y*.028+Math.sin(y*.037))*.55+Math.sin(x*.064-y*.04)*.17;
@@ -132,10 +132,10 @@ export function lightmap(g,p,objects){
  for(const f of objects){
   if(f.type==='rug')continue;
   const airy=['coffee','dining','desk','console'].includes(f.type);
-  contact(f.x,f.z,f.w*.97,f.d*.96,f.a,airy?.62:1.04);
+  contact(f.x,f.z,f.w*.97,f.d*.96,f.a,airy?.87:1.32);
   if(airy)for(const i of [-1,1])for(const j of [-1,1]){
    const x=(f.w*.43)*i,z=f.d*(f.type==='coffee'?.36:.18)*j;
-   contact(f.x+x*Math.cos(f.a)-z*Math.sin(f.a),f.z+x*Math.sin(f.a)+z*Math.cos(f.a),.065,.065,0,.45)
+   contact(f.x+x*Math.cos(f.a)-z*Math.sin(f.a),f.z+x*Math.sin(f.a)+z*Math.cos(f.a),.085,.085,0,.89)
   }
  }
  for(const [x,z,w,d] of p.posts)contact(x,z,w,d||w,0,1);

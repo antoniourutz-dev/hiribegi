@@ -54,3 +54,18 @@ Object.assign(walker.camera,{x:2,z:4,yaw:0});
 walker.move(6,0);
 assert.ok(walker.camera.x<5.7&&walker.camera.x>5.4);
 console.log('Luz por estancia, puertas, paso entre muebles, cámaras y restauración comprobados.');
+
+import * as T from 'three';
+import {portals} from './web/visibilidad.mjs';
+state.camera=0;
+tour.camera.pitch=-.16;
+const lens=pose(0);assert.ok(lens.shift>0);assert.equal(lens.aim[1],lens.y);
+state.straight=false;assert.equal(pose(0).shift,0);assert.ok(pose(0).aim[1]<lens.y);
+const view=portals(T,g,p.h),cam=new T.PerspectiveCamera(60,1.3,.035,140);
+cam.position.set(3.8,1.54,1.5);cam.lookAt(3.8,1.54,5);
+view.update(cam,state.closed);assert.ok(view.seen.has(1));
+assert.ok(view.test(new T.Box3(new T.Vector3(3.7,0,4.7),new T.Vector3(3.9,1,5)),1));
+assert.ok(!view.test(new T.Box3(new T.Vector3(.2,0,4.7),new T.Vector3(.4,1,5)),1));
+view.update(cam,new Set([d.h]));assert.ok(!view.seen.has(1));
+cam.lookAt(3.8,1.54,0);view.update(cam,state.closed);assert.ok(!view.seen.has(1));
+console.log('Cámara descentrada, campo de visión y oclusión por puertas correctos.');

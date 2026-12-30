@@ -165,3 +165,5 @@ dialog.gallery{width:100vw;height:100dvh;max-width:none;max-height:none;inset:0;
 .walking.immersive,.walking.immersive .gContent{grid-template-columns:100%;grid-template-rows:100%}
 @media(max-width:860px){.walking [data-g=expand]{top:69px;left:10px;font-size:12px}}
 @media(max-height:520px){.walking [data-g=expand]{top:10px;left:10px}}
+.walking .gView.hbAnalog .pad,.walking .gView.hbAnalog .gHint{display:none}
+.walking .gView.hbQuiet>:not(canvas):not(.hbExplorer){display:none}

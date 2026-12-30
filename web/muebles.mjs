@@ -48,7 +48,7 @@ function arrangement(p,g,r,style){
     if(byWall&&type!=='plant'&&type!=='night'&&!inside(r.poly,front))continue;
     let score=byWall?-wall*6:-dist([x,z],r.at);
     const sofa=items.find(t=>t.type==='sofa'),bed=items.find(t=>t.type==='bed');
-    if(type==='coffee'&&sofa)score-=6*dist([sofa.x-1.18*Math.sin(sofa.a),sofa.z+1.18*Math.cos(sofa.a)],[x,z]);
+    if(type==='coffee'&&sofa)score-=1.75*Math.abs(Math.sin(a-sofa.a))+6*dist([sofa.x-1.18*Math.sin(sofa.a),sofa.z+1.18*Math.cos(sofa.a)],[x,z]);
     if(type==='night'&&bed)score-=4*dist([bed.x+bed.d*.42*Math.sin(bed.a),bed.z-bed.d*.42*Math.cos(bed.a)],[x,z]);
     if(type==='plant')score-=Math.min(...r.poly.map(t=>dist(t,[x,z])));
     if(['bed','sofa','desk','kitchen'].includes(type)){

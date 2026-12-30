@@ -65,6 +65,20 @@ const ink=`
  .menu button[data-act="floor"],.menu button[data-act="paint"],.menu button[data-act="fabric"]{margin-top:7px;background:transparent;padding:3px 6px;min-height:26px}
  .menu button[data-act="floor"] b,.menu button[data-act="fabric"] b,.menu button[data-act="paint"] b{font-weight:500}
 
+ .stick{position:absolute;left:20px;bottom:73px;width:98px;height:98px;border-radius:50%;display:grid;place-items:center;touch-action:none;pointer-events:auto;background:#102e2b54;border:1.5px solid #ffffffac;box-shadow:0 2px 14px #0001;user-select:none;-webkit-user-select:none}
+ .stick svg{position:absolute;width:100%;height:100%;stroke:white;stroke-width:1.5;pointer-events:none}
+ .stick i{width:42%;height:42%;border-radius:50%;background:#fffaf0ea;box-shadow:0 3px 8px #081e2838;pointer-events:none}
+ .stick[hidden],.menu:not([hidden])~.stick,.back[hidden]{display:none}
+ .stick.on{background:#123d38a8}
+ .stick.on i{background:#b3efd6}
+ .speed button{flex:1}
+ .back{pointer-events:auto;position:absolute;right:14px;top:14px;color:#fff;background:#12343196;border:1px solid #fff5}
+ :host(.clean) .toolbar,:host(.clean) .compare,:host(.clean) output{display:none}
+ :host(.clean) .stick{bottom:20px;opacity:.5}
+ :host(.clean) .stick.on{opacity:1}
+ @container (max-height:510px){.stick{bottom:61px;left:12px;width:82px;height:82px}}
+ @container (max-height:315px){.stick{bottom:51px;left:9px;width:66px;height:66px}}
+
 `;
 const icons=[
  '<rect x="2" y="6" width="20" height="15" rx="4"/><circle cx="12" cy="13" r="4"/><path d="M7 6l2-3h6l2 3"/>',
@@ -77,10 +91,47 @@ export function controls(canvas,g,state,options){
  const host=document.createElement('div');host.className='hbExplorer';
  canvas.parentElement.append(host);
  const dom=host.attachShadow({mode:'open'});
- dom.innerHTML=`<style>${ink}</style><nav class="toolbar" aria-label="Controles de la visita">${labels.map((v,i)=>`<button data-tab="${i}" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true">${icons[i]}</svg>${v}</button>`).join('')}</nav><section class="menu" hidden></section><button class="compare" data-act="compare" hidden>Ver original</button><output role="status"></output>`;
+ dom.innerHTML=`<style>${ink}</style><nav class="toolbar" aria-label="Controles de la visita">${labels.map((v,i)=>`<button data-tab="${i}" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true">${icons[i]}</svg>${v}</button>`).join('')}</nav><section class="menu" hidden></section><button class="compare" data-act="compare" hidden>Ver original</button><output role="status"></output>
+ <div class="stick" role="group" aria-label="Mando de movimiento. Arrastra para caminar" hidden>
+ <svg viewBox="0 0 96 96" aria-hidden="true"><path d="M43 14l5-5 5 5M43 82l5 5 5-5M14 43l-5 5 5 5M82 43l5 5-5 5"/></svg><i></i></div>
+ <button class="back" data-act="clean" hidden>Mostrar controles</button>`;
  const menu=dom.querySelector('.menu'),status=dom.querySelector('output');
  const looks=options.looks,compare=dom.querySelector('.compare');
  let tab=-1,delay,last=-1,was=null,draft='',deletion=-1,previous=null;
+ const stick=dom.querySelector('.stick'),knob=stick.querySelector('i'),back=dom.querySelector('.back');
+ const coarse=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
+ const parent=canvas.parentElement;
+ const speeds=[.54,1,1.42];
+ let pointer=null,center=null,clean=false;
+ state.analog??=coarse;
+ function refreshPad(){
+  stick.hidden=!state.analog||state.camera===3;
+  parent.classList.toggle('hbAnalog',state.analog);
+  parent.classList.toggle('hbQuiet',clean);
+  back.hidden=!clean;host.classList.toggle('clean',clean)
+ }
+ function release(){
+  if(pointer==null)return;
+  pointer=null;knob.style.transform='';stick.classList.remove('on');options.stick(0,0)
+ }
+ function steer(e){
+  if(e.pointerId!==pointer)return;
+  const x=e.clientX-center.x,y=e.clientY-center.y,d=Math.max(center.r,Math.hypot(x,y));
+  knob.style.transform='translate('+x*center.r/d+'px,'+y*center.r/d+'px)';
+  options.stick(x/d,y/d)
+ }
+ stick.onpointerdown=e=>{
+  if(pointer!==null)return;
+  e.preventDefault();endCompare();stick.setPointerCapture(e.pointerId);pointer=e.pointerId;
+  stick.classList.add('on');
+  const box=stick.getBoundingClientRect();
+  center={x:box.x+box.width/2,y:box.y+box.height/2,r:box.width*.34};
+  steer(e)
+ };
+ stick.onpointermove=steer;
+ stick.onpointercancel=stick.onlostpointercapture=stick.onpointerup=e=>{if(pointer===e.pointerId)release()};
+ window.addEventListener('blur',release);
+ refreshPad();
  function syncCompare(){
   compare.hidden=tab>=0||(!previous&&!state.time&&!state.rooms.some(r=>r.light||r.floor||r.blind||r.fabric||r.paint));
   compare.textContent=previous?'Volver a mi diseño':'Ver original';
@@ -106,7 +157,10 @@ export function controls(canvas,g,state,options){
   if(tab===0){
    html+=cameras.map((s,k)=>btn('cam'+k,s,state.camera===k?'Activa':'',state.camera===k)).join('');
    if(options.gl)html+=btn('hd','Detalle al parar',state.hd?'Alto':'Ligero',state.hd)+btn('photo','Descargar foto sin controles');
-   html+='<small>Arrastra para mirar. Usa las flechas para girar y avanzar.'+(options.gl?' Desde arriba puedes seleccionar una estancia.':'')+'</small>'
+   html+='<span class="caption">Velocidad al caminar</span><div class="styles speed">'+['Paseo','Normal','Rápido'].map((name,k)=>btn('pace'+k,name,'',state.pace===speeds[k])).join('')+'</div>';
+   if(options.gl)html+=btn('straight','Verticales rectas',state.straight?'Sí':'No',state.straight);
+   html+=btn('stick','Mando táctil',state.analog?'Circular':'Flechas',state.analog)+btn('level','Centrar la mirada')+btn('clean','Ocultar controles');
+   html+='<small>Arrastra para mirar. '+(state.analog?'Camina con el pulgar izquierdo y mira con el derecho.':'Usa las flechas para girar y avanzar.')+(options.gl?' Desde arriba puedes seleccionar una estancia.':'')+'</small>'
   }else if(tab===1){
    html+=moments.map((s,k)=>btn('time'+k,s,'',state.time===k)).join('');
    html+=btn('light','Luz de la estancia',r.light?'Encendida':'Apagada',r.light);
@@ -163,6 +217,13 @@ export function controls(canvas,g,state,options){
   if(!r)return;
   if(action==='close'){close();return}
   let note='';
+  if(action==='clean'){
+   clean=!clean;close();refreshPad();return
+  }
+  if(action==='stick'){state.analog=!state.analog;refreshPad();draw();return}
+  if(action.startsWith('pace')){state.pace=speeds[Number(action.slice(-1))];draw();return}
+  if(action==='level'){options.eye().pitch=0;if(state.camera===3)state.camera=0;close();refreshPad();options.update();return}
+  if(action==='straight'){state.straight=!state.straight;options.update();draw();return}
   if(action==='photo'){
    close();notices('Preparando la foto…');
    options.photo().then(ok=>{if(host.isConnected)notices(ok?'Foto lista':'Vuelve a intentar la captura')},()=>{if(host.isConnected)notices('No se pudo crear la foto')});
@@ -226,12 +287,12 @@ export function controls(canvas,g,state,options){
    note=state.closed.has(d.h)?'Puerta cerrada':'Puerta abierta'
   }else return;
   if(world||action==='reset')close();
-  state.rev++;options.update();syncCompare();
+  state.rev++;options.update();refreshPad();syncCompare();
   if(tab<0)notices(note);else{const y=menu.scrollTop;draw();menu.scrollTop=y;menu.querySelector('[data-act="'+action+'"]')?.focus({preventScroll:true})}
  }
  dom.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  e.stopPropagation();options.stop();
+  e.stopPropagation();release();options.stop();
   if(b.dataset.tab!=null){endCompare();deletion=-1;const t=+b.dataset.tab;tab=tab===t?-1:t;draw()}
   else if(b.dataset.act)change(b.dataset.act)
  });
@@ -242,9 +303,9 @@ export function controls(canvas,g,state,options){
    if(e.key==='Enter'){e.preventDefault();change('store');return}
   }
   if(e.key==='Escape'&&tab!==-1){close();e.stopPropagation();e.preventDefault()}});
- function start(e){if(previous){endCompare();was=null;return}was=[e.clientX,e.clientY];if(tab!==-1){close();was=null}}
+ function start(e){if(clean){was=null;return}if(previous){endCompare();was=null;return}was=[e.clientX,e.clientY,e.pointerId];if(tab!==-1){close();was=null}}
  function end(e){
-  if(!options.gl||!was||Math.hypot(was[0]-e.clientX,was[1]-e.clientY)>5)return;
+  if(!options.gl||!was||was[2]!==e.pointerId||Math.hypot(was[0]-e.clientX,was[1]-e.clientY)>5)return;
   was=null;
   const b=canvas.getBoundingClientRect();
   const hit=options.hit((e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height);
@@ -253,5 +314,5 @@ export function controls(canvas,g,state,options){
   else notices('Usa Casa para probar cambios')
  }
  canvas.addEventListener('pointerdown',start);canvas.addEventListener('pointerup',end);
- return {update(i){if(i>=0){state.room=i;if(last!==i&&tab!==-1)draw()}},close,destroy(){if(previous)applyLook(state,previous);clearTimeout(delay);canvas.removeEventListener('pointerdown',start);canvas.removeEventListener('pointerup',end);host.remove()}}
+ return {update(i){if(stick.hidden!==(state.camera===3||!state.analog))refreshPad();if(i>=0){state.room=i;if(last!==i&&tab!==-1)draw()}},close,destroy(){window.removeEventListener('blur',release);parent.classList.remove('hbAnalog','hbQuiet');if(previous)applyLook(state,previous);clearTimeout(delay);canvas.removeEventListener('pointerdown',start);canvas.removeEventListener('pointerup',end);host.remove()}}
 }

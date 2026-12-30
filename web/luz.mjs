@@ -1,3 +1,4 @@
+import {ambientGLSL} from './oclusion.mjs';
 import {sunlightGLSL} from './sol.mjs';
 import * as T from './three.module.min.js';
 import {bakeField} from './espacio.mjs';
@@ -5,6 +6,7 @@ import {bakeField} from './espacio.mjs';
 // La estimación de luz indirecta se comparte entre la navegación, el suelo y los objetos.
 const common=`
  uniform sampler2D irradiance;
+ uniform sampler2D sources;
  uniform sampler2D options;
  uniform vec4 lot;
  uniform float moment;
@@ -35,9 +37,9 @@ const common=`
  }
  vec3 baseLight(vec4 field,vec4 opts){
   float seal=1.-opts.g*.91;
-  vec3 day=sky()*(.31+(.49+field.r*.77)*seal);
-  float lamp=opts.r*(.22+field.b*.91);
-  return day+lamp*vec3(1.,.752,.455);
+  vec3 day=sky()*(.26+(.33+field.r*1.04)*seal);
+  float lamp=opts.r*(.24+field.b*1.09);
+  return day+lamp*vec3(1.,.693,.396);
  }
  vec3 outdoor(vec3 original,float blind,vec2 uv){
   if(blind>.5)return vec3(.7,.61,.52)*(.74+.17*smoothstep(.04,.34,fract(uv.y*34.)));
@@ -64,7 +66,7 @@ export const pbrVertex=`
   vPos=position;vN=normal;vTint=tone.rgb;vUV=uv;vKind=finish.x;vGloss=finish.y;vZone=tone.a;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }`;
-export const pbrFragment=common+sunlightGLSL+`
+export const pbrFragment=common+sunlightGLSL+ambientGLSL+`
  uniform sampler2D street;
  uniform sampler2D contactField;
  uniform float streetReady;
@@ -147,16 +149,25 @@ export const pbrFragment=common+sunlightGLSL+`
    float top=layer.g*height;
    ao*=1.-.49*layer.r*(1.-smoothstep(top-.18,top+.32,vPos.y));
   }
-  float low=1.-smoothstep(.007,.23,vPos.y);
+  vec4 emitter=texture2D(sources,q);
+  float low=1.-smoothstep(.021,.24,vPos.y);
+  vec3 key=normalize(vec3(emitter.r*2.-1.,.37,emitter.g*2.-1.));
   float sun=beam(vPos,n);
-  ao*=mix(1.,min(1.,contact.r*1.29),low);
+  ao*=mix(1.,min(1.,contact.r*1.18),low);
+  ao*=ambientContact(gl_FragCoord.xy/max(screen,vec2(1.)),vPos,normalize(vN));
   vec3 light=baseLight(field,opts);
-  vec3 bounce=vec3(1.0,.90,.76)*(.105+.17*max(0.,-n.y))*(.4+field.r+opts.r*.4);
+  float windowPower=field.r*(1.-opts.g)*max(0.,dot(key,n));
+  light*=.95+.21*windowPower;
+  float dz=vPos.y-height*emitter.a;
+  float pool=emitter.b*opts.r/(1.+dz*dz*3.);
+  light+=vec3(1.,.60,.28)*pool*1.44;
+  vec3 bounce=vec3(1.0,.90,.76)*(.105+.17*max(0.,-n.y))*(.28+field.r*.88+opts.r*.44)*(.35+.65*max(opts.r,sky().r))*(1.-.55*opts.g);
   vec3 ambient=base*ao*(light*(.52+.11*n.y)+bounce);
   if(kind==3.)ambient+=light*vec3(.039,.032,.024)*pow(1.-sat(dot(n,v)),3.);
   vec3 l=sunReady>.5?sunDir:normalize(vec3(-.58,.85,.39));
   vec3 diffuse=directBRDF(n,v,l,base,rough,metal)*sky()*
-    ((.35+field.r*.42)*(1.-opts.g*.75)+sun*(moment<.5?4.8:5.7));
+    ((.23+field.r*.59)*(1.-opts.g*.75)+sun*(moment<.5?4.8:5.7));
+  diffuse+=sky()*directBRDF(n,v,key,base,max(.43,rough),metal)*field.r*.79*(1.-opts.g);
   vec3 lamp=opts.r*field.b*directBRDF(n,v,vec3(.03,.999,.02),base,rough,metal)*vec3(1.4,1.02,.58);
   vec3 f=fresnel(mix(vec3(.04),base,metal),dot(n,v));
   vec3 env=light*(.36+.56*max(0.,reflect(-v,n).y));
@@ -167,17 +178,27 @@ export const pbrFragment=common+sunlightGLSL+`
    env=pow(image,vec3(2.2))*1.6;
    f=mix(f,vec3(.21),.34);
   }
-  vec3 radiance=ambient+ao*(diffuse+lamp)+env*f*(1.-rough*.62);
-  vec3 c=pow(radiance*1.23/(vec3(1.)+radiance*.24),vec3(.4545));
+  vec3 radiance=ambient+ao*(diffuse+lamp+env*f*(1.-rough*.62));
+  if(kind==3.||kind==8.)radiance*=.96+.04*sat(noise*2.);
+  vec3 c=pow(radiance*1.32/(vec3(1.)+radiance*.44),vec3(.462));
+  c=c*(1.055-.055*c);
   gl_FragColor=vec4(clamp(c,.0,1.),1.);
  }`;
-// Durante el paseo se evalúan las luces por vértice, con dos lecturas de textura por píxel.
+// La navegación ligera conserva la posición del sol, el exterior y los acabados.
+ // El mapa solar se lee una vez por fragmento y solo se recalcula al parar.
 export const lightVertex=common+`
  attribute vec4 tone;
  attribute vec2 finish;
  uniform float customized,surfaceReady;
  varying vec2 vUV,vOffset,vFloor;
  varying vec3 vPaint;
+ #ifndef ECONOMY
+ uniform mat4 sunMatrix;
+ uniform vec3 sunDir;
+ uniform float sunReady;
+ varying vec4 vRay;
+ varying vec3 vWindow;
+ #endif
  varying float vSun;
  void main(){
   float k=finish.x;
@@ -200,24 +221,34 @@ export const lightVertex=common+`
   if(k==3.&&opts.a>.12&&finish.y<.4)base=dye(opts.a);
   vUV=uv;
   if(vSun>.5&&surfaceReady>.5)vUV*=k==4.?1.52:1.18;
-  float lit=.85+dot(normal,vec3(-.106,.16,.08))+.05*max(normal.y,0.);
+  float lit=.874+dot(normal,vec3(-.095,.13,.06))+.02*max(normal.y,0.);
   if(normal.y<-.95)lit=.92;
   vPaint=base*lit;
   if(customized>.5){
    vec3 light=baseLight(textureLod(irradiance,vFloor,0.),opts);
    vPaint*=.20+.8*sqrt(light);
   }
+  #ifndef ECONOMY
+  vRay=vec4((sunMatrix*vec4(position+normal*.013,1.)).xyz*.5+.5,sunReady*max(0.,dot(normal,sunDir)));
+  vWindow=vec3(0.);
+  #endif
   if(k==6.){
-   vec3 dir=normalize(cameraPosition-position);
-   vUV=clamp(uv*.80+.1+vec2(-dir.x-dir.z,dir.y)*.061,.012,.988);
-   vPaint=sky()*1.14;
+   vec3 dir=cameraPosition-position;
+   vec3 through=vec3(dot(dir.xz,vec2(normal.z,-normal.x)),dir.y,dot(dir,normal));
+   #ifdef ECONOMY
+    vUV=clamp(vec2(.5,.48)+normalize(through).xy*.43+.08*(uv-.5),.002,.998);
+   #else
+    vWindow=opts.g>.5?vec3(0.):through;vRay.w=0.;
+   #endif
+   vPaint=sky()*1.17;
    if(opts.g>.5){k=1.;vPaint=vec3(.69,.61,.52)*(.4+.6*sky());}
   }
   if(finish.y>1.5&&opts.r>.5)vPaint=vec3(1.14,1.10,1.);
   vOffset=vec2(mod(k,3.),floor(k/3.));
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }`;
-export const lightFragment=`
+// Dos lecturas en el perfil más ligero. Las luces se interpolan desde los vértices.
+export const economyFragment=`
  uniform sampler2D tiles;
  uniform sampler2D lighting;
  varying vec2 vUV,vOffset,vFloor;
@@ -226,7 +257,27 @@ export const lightFragment=`
  void main(){
   vec3 albedo=textureLod(tiles,(vOffset+.007+fract(vUV)*.986)/3.,1.).rgb;
   vec3 sun=textureLod(lighting,vFloor,1.).rgb;
-  vec3 light=mix(vec3(.854,.858,.889)+.224*sun,sun*1.25,vSun);
+  vec3 light=mix(vec3(.862,.863,.87)+.185*sun,sun*1.17,vSun);
+  gl_FragColor=vec4(albedo*vPaint*light,1.);
+ }`;
+export const lightFragment=`
+ uniform sampler2D tiles;
+ uniform sampler2D lighting;
+ uniform sampler2D sunDepth;
+ varying vec2 vUV,vOffset,vFloor;
+ varying vec3 vPaint,vWindow;
+ varying vec4 vRay;
+ varying float vSun;
+ void main(){
+  vec2 tex=fract(vUV);
+  if(dot(vWindow,vWindow)>.00001)tex=clamp(vec2(.5,.48)+normalize(vWindow).xy*.43+.08*(vUV-.5),.002,.998);
+  vec3 albedo=textureLod(tiles,(vOffset+.007+tex*.986)/3.,1.).rgb;
+  vec3 sun=textureLod(lighting,vFloor,1.).rgb;
+  vec3 light=mix(vec3(.862,.863,.87)+.185*sun,sun*1.17,vSun);
+  if(vRay.w>.01){
+   float d=textureLod(sunDepth,vRay.xy,0.).r;
+   light*=1.+vRay.w*.72*step(vRay.z-.00035,d);
+  }
   gl_FragColor=vec4(albedo*vPaint*light,1.);
  }`;
 
@@ -251,8 +302,30 @@ function furnitureShade(items,b,w,h,H){
  field.magFilter=field.minFilter=T.LinearFilter;field.needsUpdate=true;
  return field
 }
+// Dirección dominante de las ventanas y focos de sobremesa y bajo los armarios.
+function emitters(aerial,raw,g,H,w,h,items){
+ const b=g.box;
+ for(const f of items){
+  if(!['kitchen','night','dining'].includes(f.type)||f.model)continue;
+  const room=g.rooms.findIndex(r=>r.n.id===f.room)+1,c=Math.cos(f.a),s=Math.sin(f.a);
+  const strip=f.type==='kitchen',height=strip?1.49:f.type==='dining'?1.61:.795;
+  if(H<height+.1)continue;
+  for(let i=0;i<w*h;i++){
+   const j=i*4;
+   if(raw[j+1]!==room)continue;
+   const dx=b.x+(i%w+.5)*b.w/w-f.x,dz=b.y+(Math.floor(i/w)+.5)*b.d/h-f.z;
+   const u=Math.max(0,Math.abs(dx*c+dz*s)-(strip?f.w*.43:0));
+   const v=dz*c-dx*s+(strip?f.d*.16:0);
+   const p=Math.round(255*Math.exp(-(u*u+v*v)*(strip?8:f.type==='dining'?1.6:3.3)));
+   if(p>aerial[j+2]){aerial[j+2]=p;aerial[j+3]=Math.round(255*height/H)}
+  }
+ }
+ const tex=new T.DataTexture(aerial,w,h);tex.magFilter=tex.minFilter=T.LinearFilter;tex.needsUpdate=true;
+ return tex
+}
 export function lightingKit(g,H,lighting,tiles,items){
- const b=g.box,{raw,w,h}=bakeField(g);
+ const b=g.box,{raw,w,h,aerial}=bakeField(g);
+ const sources=emitters(aerial,raw,g,H,w,h,items);
  const data=new Uint8Array(256*4);
  const irradiance=new T.DataTexture(raw,w,h),options=new T.DataTexture(data,256,1);
  irradiance.magFilter=irradiance.minFilter=T.LinearFilter;
@@ -260,7 +333,7 @@ export function lightingKit(g,H,lighting,tiles,items){
  const target=new T.WebGLRenderTarget(384,256,{generateMipmaps:true,minFilter:T.LinearMipMapLinearFilter,depthBuffer:true});
  const mirror=new T.PerspectiveCamera();
  const contactField=furnitureShade(items,b,w,h,H);
- const params={tiles,lighting,options,irradiance,contactField,height:H,lot:new T.Vector4(b.x,b.y,b.w,b.d),screen:new T.Vector2(),moment:0,cut:0,customized:0,
+ const params={tiles,lighting,options,irradiance,sources,contactField,height:H,lot:new T.Vector4(b.x,b.y,b.w,b.d),screen:new T.Vector2(),moment:0,cut:0,customized:0,
   street:null,streetReady:0,reflection:null,hardwood:null,terrazzo:null,mirrorOn:0,surfaceReady:0};
  const uniforms=Object.fromEntries(Object.entries(params).map(([k,value])=>[k,{value}]));
  let stamp='';
@@ -279,6 +352,9 @@ export function lightingKit(g,H,lighting,tiles,items){
   const x=renderer.domElement.width,y=renderer.domElement.height;
   uniforms.screen.value.set(x,y);
   mirror.copy(camera);
+  if(mirror.view?.enabled){
+   mirror.view.offsetY*=-1;mirror.updateProjectionMatrix()
+  }
   mirror.position.y*=-1;
   const d=camera.getWorldDirection(new T.Vector3());d.y*=-1;
   mirror.lookAt(mirror.position.clone().add(d));mirror.updateMatrixWorld();
@@ -290,5 +366,5 @@ export function lightingKit(g,H,lighting,tiles,items){
   uniforms.reflection.value=target.texture;
   uniforms.mirrorOn.value=1
  }
- return {uniforms,refresh,reflect,dispose(){options.dispose();irradiance.dispose();contactField.dispose();target.dispose()}}
+ return {uniforms,refresh,reflect,dispose(){sources.dispose();options.dispose();irradiance.dispose();contactField.dispose();target.dispose()}}
 }

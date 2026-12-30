@@ -46,6 +46,7 @@ export function mountTour(data,roomId){
  el.className='hbVisit';c.className='hbCam';c.tabIndex=0;
  c.setAttribute('aria-label','Visita en 3D. Arrastra para mirar y usa las flechas o WASD para caminar.');
  el.style.cssText='position:absolute;inset:0;overflow:hidden;background:#e6ece9;z-index:2';
+ el.append(Object.assign(document.createElement('style'),{textContent:'.hbVisit.hbQuiet>div:not(.hbExplorer),.hbVisit.hbQuiet>canvas:not(.hbCam){display:none}'}));
  c.style.cssText='width:100%;height:100%;display:block;cursor:grab;outline:none;touch-action:none';
  badge.style.cssText='background:#fffef9eb;position:absolute;top:14px;left:13px;border-radius:10px;padding:10px 14px;box-shadow:0 2px 9px #132f3017;color:#123931;max-width:51%;pointer-events:none;font:650 15px system-ui';
  map.style.cssText='background:#fffef9e8;position:absolute;top:14px;right:13px;border-radius:10px;padding:5px;width:min(22%,118px);height:auto;max-height:24%;object-fit:contain;cursor:pointer';
@@ -58,16 +59,24 @@ export function mountTour(data,roomId){
   view=makeView(c,null,localBook([data.project.unitName,data.project.tree?.id,data.project.source,data.outlineM]));
   const a=map.getContext('2d'),b=g.box,scale=216/Math.max(b.w,b.d);
   map.width=Math.round(b.w*scale)+14;map.height=Math.round(b.d*scale)+14;
+  const layout=document.createElement('canvas'),floor=layout.getContext('2d');
+  layout.width=map.width;layout.height=map.height;
+  const transform=ctx=>ctx.setTransform(scale,0,0,scale,7-scale*b.x,7-scale*b.y);
+  let current=-2;
   function paint(i,eye){
-   a.setTransform(1,0,0,1,0,0);a.clearRect(0,0,map.width,map.height);
-   a.setTransform(scale,0,0,scale,7-scale*b.x,7-scale*b.y);
-   for(const [j,r] of g.rooms.entries()){
-    if(i===j&&badge.textContent!==r.n.name)badge.textContent=r.n.name;
-    for(const shape of r.shapes){
-     a.beginPath();for(const poly of shape){a.moveTo(...poly[0]);for(const pt of poly)a.lineTo(...pt);a.closePath()}
-     a.fillStyle=i===j?'#b4e2ce':'#f9f8f2';a.fill('evenodd');a.strokeStyle='#40534c';a.lineWidth=2/scale;a.stroke()
+   if(current!==i){
+    current=i;
+    floor.resetTransform();floor.clearRect(0,0,layout.width,layout.height);transform(floor);
+    for(const [j,r] of g.rooms.entries()){
+     if(i===j)badge.textContent=r.n.name;
+     for(const shape of r.shapes){
+      floor.beginPath();for(const poly of shape){floor.moveTo(...poly[0]);for(const pt of poly)floor.lineTo(...pt);floor.closePath()}
+      floor.fillStyle=i===j?'#b4e2ce':'#f9f8f2';floor.fill('evenodd');floor.strokeStyle='#40534c';floor.lineWidth=2/scale;floor.stroke()
+     }
     }
    }
+   a.resetTransform();a.clearRect(0,0,map.width,map.height);
+   a.drawImage(layout,0,0);transform(a);
    a.translate(eye.x,eye.z);a.rotate(eye.yaw);
    a.beginPath();a.moveTo(15/scale,0);a.lineTo(-7/scale,-8/scale);a.lineTo(-7/scale,8/scale);a.closePath();a.fillStyle='#175744';a.fill()
   }

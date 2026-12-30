@@ -24,7 +24,7 @@ export function equipment(scene,items,uniforms,refresh,g){
    }
    n.material=chairs.get(i)
   });
-  group.add(wrap)
+  group.add(wrap);wrap.userData.bounds=new T.Box3().setFromObject(wrap).expandByScalar(.04)
  }
  function release(){for(const r of resources)r.dispose();resources.clear()}
  async function fetchModels(){
@@ -91,7 +91,7 @@ export function equipment(scene,items,uniforms,refresh,g){
  },show(enabled,state,visibleRooms){
   const visible=enabled&&ready;group.visible=visible;
   if(visible){
-   for(const wrap of group.children)wrap.visible=!visibleRooms||visibleRooms.has(wrap.userData.room);
+   for(const wrap of group.children)wrap.visible=!visibleRooms||visibleRooms.test(wrap.userData.bounds,wrap.userData.room);
    for(const [i,m] of chairs){
     const r=state.rooms[i],v=r?.fabric||0;
     m.color.set(swatches[v]);

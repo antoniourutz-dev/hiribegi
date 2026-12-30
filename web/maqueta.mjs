@@ -1,3 +1,4 @@
+import {pacing,queue} from './ritmo.mjs';
 import {parts,furnish} from './muebles.mjs';
 import {visitor,softwareWalk} from './visita.mjs';
 import {navigator3D} from './movimiento.mjs';
@@ -10,15 +11,17 @@ import {point,clamp,colors} from './trazo.mjs';
 
 // All geometry uses metres. The orthographic camera looks down on the XZ floor.
 export function makeView(canvas,effects=null,book=null){
- const opts={antialias:true,powerPreference:'high-performance',alpha:true,preserveDrawingBuffer:false};
+ const opts={antialias:false,powerPreference:'high-performance',alpha:true,preserveDrawingBuffer:false};
  const gl=canvas.getContext('webgl2',opts);
  const renderer=gl?new T.WebGLRenderer({...opts,canvas,context:gl}):null;
  const c=renderer?null:canvas.getContext('2d');
  const camera=new T.OrthographicCamera(-1,1,1,-1,.1,200);
  const scene=new T.Scene(),group=new T.Group(),sun=new T.DirectionalLight('#fff1da',2.15);
  const fp=new T.PerspectiveCamera(66,1,.035,150);
- let interior,driver,delay=0,idle=0,slow=0,scaleFactor=1,dirty=0,destroyed=false;
- let capture=false,motionScale=.7,stable=0,moving=false,mode=null,hud=null,preview=false,refine=0,fence=null;
+ const budget=pacing(),gpu=queue(gl);
+ let lastPresent=0,previousPose='',lastSize='',presented=false;
+ let interior,driver,delay=0,idle=0,dirty=0,destroyed=false;
+ let capture=false,moving=false,mode=null,hud=null,preview=false,refine=0,probe=0;
  let tour=null,items=[],item=null,segments=[],show=true,magicFrame=0,magicStart=0,onMove=null;
  const ctx=effects?.getContext('2d');
  const unit=new T.BoxGeometry(),mats=new Map(),woods=new Map();
@@ -50,7 +53,7 @@ export function makeView(canvas,effects=null,book=null){
   const mesh=new T.Mesh(unit,surface(color));mesh.position.set(x,y+h/2,z);mesh.scale.set(w,h,d);mesh.rotation.y=-angle;mesh.receiveShadow=mesh.castShadow=true;group.add(mesh);if(item)segments.push({item,mesh,orig:b})
  }
  function clear(){
-  cancelRefine();
+  cancelRefine();gpu.clear();
   interior?.dispose();interior=null;clearTimeout(delay);if(idle)window.cancelIdleCallback?.(idle);
   cancelAnimationFrame(frame);frame=0;last=1;
   for(const a of group.children)if(a.geometry!==unit)a.geometry.dispose();
@@ -112,9 +115,10 @@ export function makeView(canvas,effects=null,book=null){
  }
  function prepareInterior(){
   interior=residence(p,g,show?items:[],()=>{if(tour&&!preview&&!moving&&!destroyed)schedule()});
-  // Preparar los dos programas antes del primer gesto evita compilar durante un giro.
-  interior.quality(true);renderer.compile(interior.scene,fp);
-  interior.quality(false);renderer.compile(interior.scene,fp)
+  // El navegador inicia la compilación antes del primer giro.
+  for(const tier of [0,2,3]){
+   interior.quality(tier);renderer.compile(interior.scene,fp)
+  }
  }
  function warmup(){
   if(tour||interior||destroyed)return;
@@ -122,7 +126,7 @@ export function makeView(canvas,effects=null,book=null){
   idle=window.requestIdleCallback(()=>{
    idle=0;
    if(tour||interior||destroyed||down||frame||magicStart)return;
-   prepareInterior()
+   prepareInterior();interior.load()
   })
  }
  // Project the same solids on devices without WebGL2.
@@ -197,8 +201,10 @@ export function makeView(canvas,effects=null,book=null){
  }
  function draw(k=last){
   last=k;const W=canvas.clientWidth,H=canvas.clientHeight;if(!W||!H)return;
+  lastSize=W+'x'+H;
   const ratio=capture?Math.min(2048/Math.max(W,H),Math.sqrt(2359296/(W*H))):
-   Math.min(2,window.devicePixelRatio||1,Math.sqrt((tour?1900000:1550000)/(W*H)))*(tour?scaleFactor:1);
+   renderer&&tour&&(moving||preview)?budget.scale(W,H,devicePixelRatio||1):
+   Math.min(2,(devicePixelRatio||1)*(renderer&&tour?1.24:1),Math.sqrt((tour?1970000:1550000)/(W*H)));
   const w=Math.max(1,Math.round(W*ratio)),h=Math.max(1,Math.round(H*ratio));
   if(canvas.width!==w||canvas.height!==h){
    if(renderer)renderer.setSize(w,h,false);else{canvas.width=w;canvas.height=h}
@@ -212,15 +218,20 @@ export function makeView(canvas,effects=null,book=null){
    const pose=cameraPose(tour,mode,p,g,items,W/H);
    if(!renderer){
     const dx=pose.aim[0]-pose.x,dz=pose.aim[2]-pose.z;
-    const cam={...pose,yaw:Math.atan2(dz,dx),pitch:Math.atan2(pose.aim[1]-pose.y,Math.hypot(dx,dz))};
+    const cam={...pose,yaw:Math.atan2(dz,dx),pitch:pose.shift?eye.pitch:Math.atan2(pose.aim[1]-pose.y,Math.hypot(dx,dz))};
     return softwareWalk(c,w,h,cam,boxes,floors,mode,eye)
    }
-   if(fp.aspect!==W/H||fp.fov!==pose.fov){
-    fp.aspect=W/H;fp.fov=pose.fov;fp.updateProjectionMatrix()
+   const shift=pose.shift||0;
+   if(fp.aspect!==W/H||fp.fov!==pose.fov||fp.userData.shift!==shift){
+    fp.aspect=W/H;fp.fov=pose.fov;fp.userData.shift=shift;
+    // Desplazamiento óptico vertical sin inclinar las líneas de fuga.
+    if(shift)fp.setViewOffset(W,H,0,shift*H,W,H);
+    else fp.clearViewOffset()
    }
    fp.position.set(pose.x,pose.y,pose.z);
    fp.lookAt(...pose.aim);
-   interior.draw(renderer,fp,pose,eye,mode,moving||preview);return
+   interior.draw(renderer,fp,pose,eye,mode,moving||preview,preview?0:budget.tier);
+   gpu.submitted();return
   }
   if(magicStart)animatePieces(performance.now()-magicStart,w,h,h/size);
   if(!renderer)return soft(w,h,h/size,k);
@@ -238,49 +249,47 @@ export function makeView(canvas,effects=null,book=null){
  function schedule(){if(!dirty)dirty=requestAnimationFrame(()=>{dirty=0;if(!destroyed)draw()})}
  function scale(n){zoom=clamp(zoom*n,.45,4);schedule()}
  function cancelRefine(){
-  clearTimeout(refine);preview=false;
-  if(fence){gl.deleteSync(fence);fence=null}
+  clearTimeout(probe);clearTimeout(refine);preview=false;
  }
  function refineWhenReady(){
   if(!tour||destroyed||moving||!renderer)return cancelRefine();
-  // No añadir una segunda pasada si la GPU sigue dibujando la primera vista.
-  if(!fence){fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush()}
-  if(fence&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
-   refine=setTimeout(refineWhenReady,48);return
-  }
-  cancelRefine();scaleFactor=1;draw()
+  if(!gpu.ready()){refine=setTimeout(refineWhenReady,34);return}
+  cancelRefine();draw()
  }
  function firstLook(){
-  cancelRefine();
+  cancelRefine();lastPresent=0;previousPose='';budget.pause();
   preview=!!renderer&&mode.hd;
-  if(preview){scaleFactor=motionScale;refine=setTimeout(refineWhenReady,420)}
+  if(preview){
+   const start=performance.now();
+   probe=setTimeout(()=>budget.probe(performance.now()-start,gpu.ready()),60);
+   refine=setTimeout(refineWhenReady,360)
+  }
  }
  function settle(){
-  slow=0;
   if(!moving)return;
-  moving=false;
+  moving=false;lastPresent=0;budget.pause();
   if(renderer&&mode.hd){
-   cancelRefine();preview=true;refine=setTimeout(refineWhenReady,54)
-  }else{scaleFactor=1;draw()}
+   cancelRefine();preview=true;refine=setTimeout(refineWhenReady,72)
+  }else if(!renderer)draw()
  }
  function stop(){driver?.stop();down=null;settle()}
  function jump(i){
   hud?.close();if(mode)mode.follow=null;if(mode?.camera===3)mode.camera=0;
-  driver?.stop();moving=false;scaleFactor=1;tour?.go(i);if(tour)firstLook();draw()
+  driver?.stop();moving=false;tour?.go(i);if(tour)firstLook();draw()
  }
  async function photo(){
   const target=tour,room=interior;
   if(!renderer||!room||!target)return false;
   await room.load();
   if(destroyed||target!==tour||room!==interior||gl.isContextLost())return false;
-  driver?.stop();cancelRefine();moving=false;scaleFactor=1;
+  driver?.stop();cancelRefine();moving=false;
   const previous=mode.hd;
   mode.hd=true;capture=true;
   let result;
   try{
    draw();
    result=new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.965))
-  }finally{capture=false;mode.hd=previous;if(!previous)schedule()}
+  }finally{capture=false;mode.hd=previous;schedule()}
   const data=await result;
   if(!data||destroyed||target!==tour)return false;
   const link=document.createElement('a');
@@ -294,7 +303,7 @@ export function makeView(canvas,effects=null,book=null){
    mode=layoutState(g);
    const saved=looks?.list()[0];if(saved)applyLook(mode,saved)
   }
-  driver?.stop();driver=null;onMove=notify;slow=0;scaleFactor=1;down=null;
+  driver?.stop();driver=null;onMove=notify;down=null;
   cancelAnimationFrame(frame);frame=0;last=1;
   if(magicStart){
    cancelAnimationFrame(magicFrame);magicStart=0;animatePieces(Infinity,1,1,1);
@@ -304,41 +313,47 @@ export function makeView(canvas,effects=null,book=null){
   tour=enabled?visitor(p,g,show?items:[],i,mode.closed,()=>mode?.camera===1):null;
   if(tour)firstLook();
   if(tour)hud=controls(canvas,g,mode,{
-   looks,photo,gl:!!renderer,eye:()=>tour.camera,
+   looks,photo,stick:(x,y)=>driver?.stick(x,y),gl:!!renderer,eye:()=>tour.camera,
    textiles:i=>items.some(o=>o.room===g.rooms[i]?.n.id&&['bed','dining','sofa','rug'].includes(o.type)),
    hit:(x,y)=>interior?.hit(x,y,fp,mode),
    jump:i=>{mode.camera=0;jump(i)},
-   stop,update(){driver?.stop();cancelRefine();moving=false;scaleFactor=1;draw()}
+   stop,update(){driver?.stop();cancelRefine();moving=false;draw()}
   });
-  if(tour)driver=navigator3D(tour,ms=>{
-   // Conservar la calidad que ha sostenido el dispositivo durante el último giro.
-   // El fotograma en reposo siempre recupera la resolución y el sombreado completos.
-   slow=ms>30?slow+(ms>=65?2:1):Math.max(0,slow-1);
-   stable=ms<21?stable+1:0;
-   if(slow>=2){
-    motionScale=ms>=65?.42:motionScale===1?.78:Math.min(motionScale,motionScale>.65?.60:.48);
-    slow=0
-   }else if(stable>=44){
-    motionScale=motionScale<.6?.61:motionScale<.75?.78:1;stable=0
-   }
+  if(tour)driver=navigator3D(tour,now=>{
    if(mode.camera===3)mode.camera=0;
+   if(!moving){lastPresent=0;previousPose='';presented=false}
+   moving=true;
+   const {x,z,yaw,pitch}=tour.camera;
+   // En una pared no hay fotogramas nuevos que presentar.
+   const pose=x+' '+z+' '+yaw+' '+pitch;
+   if(presented&&pose===previousPose)return true;
+
+   if(lastPresent)budget.sample(now-lastPresent);
+   previousPose=pose;lastPresent=now;presented=true;
+   draw();return true
+  },settle,()=>mode.pace,()=>{
    if(preview)cancelRefine();
-   moving=true;scaleFactor=motionScale;
-   draw()
-  },settle);
+   const ready=gpu.ready(moving&&presented);
+   if(!ready&&!moving)budget.probe(0,false);
+   return ready
+  });
   if(renderer&&(enabled||group.children.length))draw();else build(p,g,items)
  }
  canvas.onpointerdown=e=>{if(down)return;down=e;canvas.setPointerCapture(e.pointerId)};
  canvas.onlostpointercapture=e=>{if(down?.pointerId===e.pointerId)down=null};
  canvas.onpointermove=e=>{if(!down||down.pointerId!==e.pointerId)return;
-  if(tour){if(mode.camera===3)return;const k=e.pointerType==='touch'?.0062:.0043;driver.drag((e.clientX-down.clientX)*k,(down.clientY-e.clientY)*k*.84);down=e;return}
+  if(tour){if(mode.camera===3)return;const k=e.pointerType==='touch'?clamp(2.42/Math.min(canvas.clientWidth,canvas.clientHeight),.0042,.0072):.0038;driver.drag((e.clientX-down.clientX)*k,(down.clientY-e.clientY)*k*.84);down=e;return}
   ax-=(e.clientX-down.clientX)*.009;tilt=clamp(tilt+(e.clientY-down.clientY)*.008,.12,1.55);down=e;schedule()};
  canvas.onwheel=e=>{e.preventDefault();if(tour){driver.scroll(clamp(-e.deltaY*(e.deltaMode?.04:.002),-.26,.26));return}scale(e.deltaY>0?.88:1/.88)};
- const observer=new ResizeObserver(()=>draw());observer.observe(canvas);
+ const visibility=()=>{if(document.hidden)stop()};
+ document.addEventListener('visibilitychange',visibility);
+ const observer=new ResizeObserver(()=>{
+  if(!destroyed&&lastSize!==canvas.clientWidth+'x'+canvas.clientHeight)draw()
+ });observer.observe(canvas);
  return {build,rise,scale,magic,walk,stop,
   press:k=>driver?.press(k),release:k=>driver?.release(k),scroll:n=>driver?.scroll(n),
   display(value){show=value;build(p,g,items)},
   jump,
   draw:()=>draw(),reset(){zoom=1;ax=-.54;tilt=.84;draw()},toggle(){low=!low;build(p,g,items);rise();return low},
- destroy(){destroyed=true;hud?.destroy();driver?.stop();observer.disconnect();cancelAnimationFrame(dirty);clear();unit.dispose();for(const m of [...mats.values(),...woods.values()])m.dispose();sun.shadow.dispose();renderer?.dispose();renderer?.forceContextLoss()}}
+ destroy(){destroyed=true;document.removeEventListener('visibilitychange',visibility);hud?.destroy();driver?.stop();observer.disconnect();cancelAnimationFrame(dirty);clear();unit.dispose();for(const m of [...mats.values(),...woods.values()])m.dispose();sun.shadow.dispose();renderer?.dispose();renderer?.forceContextLoss()}}
 }

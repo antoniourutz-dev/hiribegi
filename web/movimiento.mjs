@@ -1,42 +1,55 @@
-// Todos los dispositivos alimentan el mismo integrador. Las distancias se expresan en metros.
-export function steering(tour,reduced=false){
- let vx=0,vz=0,w=0,dx=0,dy=0,wheel=0;
+// Metros, radianes y segundos. La integral exacta evita que el paso dependa de los Hz.
+export function steering(tour,reduced=false,pace=()=>1){
+ let vx=0,vz=0,w=0,dx=0,dy=0,wheel=0,jx=0,jy=0;
  const keys=new Set();
  const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
  function advance(dt){
-  const elapsed=Math.max(.001,dt);
-  dt=Math.min(elapsed,.065);
-  const f=axis('up','down'),s=axis('right','left'),turn=axis('turnR','turnL');
-  const speed=1.48/Math.max(1,Math.hypot(f,s));
-  const smooth=ms=>reduced?1:1-Math.exp(-elapsed*1000/ms);
-  const a=smooth(f||s?78:45),b=smooth(turn?65:38),d=smooth(27),z=smooth(72);
-  vx+=(f*speed-vx)*a;vz+=(s*speed-vz)*a;w+=(turn*1.55-w)*b;
-  tour.look(w*dt+dx*d,dy*d);tour.move(vx*dt+wheel*z,vz*dt);
+  dt=Math.max(.001,Math.min(dt,.064));
+  const f=axis('up','down')-jy,s=axis('right','left')+jx,turn=axis('turnR','turnL');
+  const speed=1.48*pace()/Math.max(1,Math.hypot(f,s));
+  const smooth=time=>reduced?1:1-Math.exp(-dt/time);
+  const a=(f||s)?.078:.045,b=turn?.073:.049;
+  const linear=smooth(a),angular=smooth(b),d=smooth(.024),z=smooth(.084);
+  const u=f*speed,v=s*speed,t=turn*1.46;
+  const uf=(u-vx)*linear,vf=(v-vz)*linear,tf=(t-w)*angular;
+  const yaw=t*dt-(reduced?0:b*tf)+dx*d;
+  const half=yaw*.5;
+  tour.look(half,dy*d);
+  tour.move(u*dt-(reduced?0:a*uf)+wheel*z,v*dt-(reduced?0:a*vf));
+  if(half)tour.look(half,0);
+  vx+=uf;vz+=vf;w+=tf;
   dx*=1-d;dy*=1-d;wheel*=1-z;
-  return !!keys.size||Math.abs(dx)+Math.abs(dy)+Math.abs(wheel)>.00025||Math.abs(vx)+Math.abs(vz)+Math.abs(w)>.007
+  return !!keys.size||!!jx||!!jy||Math.abs(dx)+Math.abs(dy)+Math.abs(wheel)>.00025||Math.abs(vx)+Math.abs(vz)+Math.abs(w)>.007
  }
  return {advance,
   press:k=>keys.add(k),release:k=>keys.delete(k),
+  stick(x,y){
+   const r=Math.hypot(x,y),q=r<=.09?0:Math.pow(Math.min(1,(r-.09)/.91),1.42)/r;
+   jx=x*q;jy=y*q
+  },
   drag(x,y){dx+=x;dy+=y},
   scroll(n){wheel=Math.max(-.55,Math.min(.55,wheel+n))},
-  stop(){keys.clear();vx=vz=w=dx=dy=wheel=0}
+  stop(){keys.clear();vx=vz=w=dx=dy=wheel=jx=jy=0}
  }
 }
 export const directions={w:'up',s:'down',a:'left',d:'right',arrowup:'up',arrowdown:'down',arrowleft:'turnL',arrowright:'turnR'};
-export function navigator3D(tour,redraw,settled){
- const control=steering(tour,matchMedia('(prefers-reduced-motion: reduce)').matches);
+export function navigator3D(tour,redraw,settled,pace,canDraw=()=>true){
+ const control=steering(tour,matchMedia('(prefers-reduced-motion: reduce)').matches,pace);
  const pressed=new Map(),taps=new Map();
  let frame=0,at=0,quiet=0;
  function step(now){
-  const current=performance.now(),dt=current-at;at=current;
+  // No acumular metros ni giros de teclado invisibles mientras la GPU va retrasada.
+  // El integrador limita el paso al reanudar, conservando el gesto del puntero.
+  if(!canDraw()){frame=requestAnimationFrame(step);return}
+  const dt=Math.max(1,now-at);at=now;
   const more=control.advance(dt/1000);
-  redraw(dt);
+  redraw(now);
   frame=more?requestAnimationFrame(step):0;
-  if(!more){control.stop();quiet=setTimeout(settled,170)}
+  if(!frame){control.stop();quiet=setTimeout(settled,240)}
  }
  function wake(){
   clearTimeout(quiet);
-  if(!frame){at=performance.now()-9;frame=requestAnimationFrame(step)}
+  if(!frame){at=performance.now()-12;frame=requestAnimationFrame(step)}
  }
  return {
   press(k){
@@ -50,6 +63,7 @@ export function navigator3D(tour,redraw,settled){
    if(remaining>0)taps.set(k,setTimeout(()=>{taps.delete(k);control.release(k)},remaining));
    else control.release(k)
   },
+  stick(x,y){control.stick(x,y);wake()},
   drag(x,y){control.drag(x,y);wake()},
   scroll(n){control.scroll(n);wake()},
   stop(){

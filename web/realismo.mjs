@@ -1,3 +1,6 @@
+import {contacts} from './oclusion.mjs';
+import {blanket,cushions,curtains,carpet} from './textil.mjs';
+import {visibility} from './visibilidad.mjs';
 import * as T from './three.module.min.js';
 import {finishes,lightmap} from './acabados.mjs';
 import {decorate} from './detalle.mjs';
@@ -6,7 +9,7 @@ import {sofa} from './sofa.mjs';
 import {point,inside} from './trazo.mjs';
 
 import {sunlight} from './sol.mjs';
-import {lightingKit,pbrVertex,pbrFragment,lightVertex,lightFragment} from './luz.mjs';
+import {lightingKit,pbrVertex,pbrFragment,lightVertex,lightFragment,economyFragment} from './luz.mjs';
 import {equipment} from './equipamiento.mjs';
 import {occupant,panels} from './persona.mjs';
 import {lineOfSight,contains} from './espacio.mjs';
@@ -55,9 +58,8 @@ export function residence(p,g,items,refresh){
  const H=p.h,b=g.box;
  const pos=[],nrm=[],tone=[],uv=[],finish=[],index=[],mobile=[];
  let zone=0;
- // La arquitectura se comparte y los índices de los muebles se agrupan por estancia.
- // Se omiten objetos tras muros ciegos sin duplicar la geometría ni cambiar sus materiales.
- const byRoom=g.rooms.map(()=>[]),ranges=[];
+ const ranges=[];
+ let cluster=-1;
  const zoneOf=id=>g.rooms.findIndex(r=>r.n.id===id)+1;
  const lights=g.walls.flatMap(e=>e.holes.filter(h=>h.kind==='window').map(h=>h.p)).slice(0,40);
  function emit(geo,x,z,w,d,y,h,color,a=0,kind=0,radius=0,gloss=.1,tilt=0,roll=0,proxy=false){
@@ -87,7 +89,10 @@ export function residence(p,g,items,refresh){
    let light=.995+fill*.115;
    if(geo===soft||geo===pillow)light*=.965+.035*M;
    if(kind===1||kind===3)light*=.97;
-   if(kind===6||kind===7||kind===8)uv.push(X/w+.5,kind===8?Z/d+.5:.5-Y/h);
+   if(geo.userData.threads){
+    light*=geo.userData.threads[i/3];uv.push(A.uv.getX(i/3),A.uv.getY(i/3))
+   }
+   else if(kind===6||kind===7||kind===8)uv.push(X/w+.5,kind===8?Z/d+.5:.5-Y/h);
    else if(flat)uv.push(wx*.34,wz*.34);
    else{
     const front=Math.abs(L)>.54;
@@ -98,13 +103,17 @@ export function residence(p,g,items,refresh){
    tone.push(red*light,green*light,blue*light,zone);finish.push(kind,gloss)
   }
   const dest=proxy?mobile:index;
+  const first=dest.length;
   if(geo.index){for(const i of geo.index.array)dest.push(i+start)}
-  else for(let j=start;j<pos.length/3;j++)dest.push(j)
+  else for(let j=start;j<pos.length/3;j++)dest.push(j);
+  const light=geo.userData.light?.map(i=>start+i);
+  ranges.push({room:cluster,start:first,count:dest.length-first,proxy,light})
  }
  function box(x,z,w,d,y,h,color,a=0,kind=0,r=0,gloss=.1,tilt=0,roll=0,shape='',proxy=false){
   emit(shape==='sphere'?pillow:shape==='leaf'?leaf:shape==='pot'?cone:shape==='round'?round:r?soft:plain,x,z,w,d,y,h,color,a,kind,r,gloss,tilt,roll,proxy)
  }
  function model(f,[v,tri,rgb],height,offset,soft){
+  ranges.push({room:cluster,start:index.length,count:tri.length,proxy:false});
   const c=Math.cos(f.a),s=Math.sin(f.a),vert=[];
   const tint=shade(f.color||palettes[f.style]?.[1]||'#7a8275');
   for(let i=0;i<v.length;i+=3){
@@ -130,7 +139,7 @@ export function residence(p,g,items,refresh){
   }
  }
  for(const room of g.rooms){
-  zone=zoneOf(room.n.id);
+  zone=zoneOf(room.n.id);cluster=zone-1;
   const wet=['bath','kitchen','wc','laundry'].includes(room.n.kind);
   for(const [outline,...voids] of room.shapes||[[room.poly]]){
    const path=ring=>ring.map(([x,z])=>new T.Vector2(x,-z));
@@ -147,7 +156,7 @@ export function residence(p,g,items,refresh){
    box(x,z,.34,.34,H-.083,.024,'#fff6d8',0,0,0,2,0,0,'round')
   }
  }
- zone=0;
+ zone=0;cluster=-1;
  box(b.x+b.w/2,b.y+b.d/2,b.w+.6,b.d+.6,H,.024,'#fffdf7');
  for(const e of g.walls){
   const a=Math.atan2(e.v,e.u),t=e.s?p.th:p.th+.048;
@@ -159,7 +168,7 @@ export function residence(p,g,items,refresh){
    if(r<=l||h<.002)return;
    part(l,r,b,h,'#fffaf3',t,0,0,-.31);
    if(!b){part(l,r,0,.094,'#d6cbbd',t+.028);part(l,r,.094,.012,'#fdfbf4',t+.032)}
-   if(b+h>=H-.001){part(l,r,H-.06,.06,'#efe5d6',t+.018);part(l,r,H-.033,.033,'#fffaf1',t+.043)}
+   if(b+h>=H-.001){part(l,r,H-.06,.06,'#efe5d6',t+.018);part(l,r,H-.03,.029,'#fffaf1',t+.041)}
   };
   let start=-t*.39;
   for(const o of e.holes.slice().sort((a,b)=>a.a-b.a)){
@@ -175,7 +184,11 @@ export function residence(p,g,items,refresh){
    part(o.a-.041,o.b+.041,top-.035,.076,trim,t+.04,kind);
    if(win){
     zone=e.r?zoneOf(e.r.n.id):0;
-    part(o.a,o.b,bot,top-bot,'#ffffff',.016,6);zone=0;
+    part(o.a,o.b,bot,top-bot,'#ffffff',.016,6);
+    cluster=zone-1;
+    if(items.length)curtains(e,o,H,t,items,p.posts,emit,box);
+    cluster=-1;
+    zone=0;
     part(o.a-.07,o.b+.07,bot-.05,.075,'#fff9e6',t+.175,5);
     part(o.t-.025,o.t+.025,bot,top-bot,trim,.066);
     part(o.a,o.b,bot+.023,.04,trim,.068);
@@ -195,25 +208,25 @@ export function residence(p,g,items,refresh){
  for(const [x,z,w,d,circle] of p.posts)box(x,z,w,d||w,0,H,'#e7e1d4',0,5,0,.1,0,0,circle?'round':'');
  for(const obj of items){
   const next=zoneOf(obj.room);
-  ranges.push({room:Math.max(0,next-1),start:index.length,alt:mobile.length});
+  cluster=next-1;
   zone=next;
   if(obj.model){model(obj,obj.model,obj.height,.017+(obj.lift||0),false);continue}
   if(obj.type==='sofa'&&obj.w>1.3){
    sofaMesh??=decodeModel(sofa);
    model(obj,sofaMesh,.83,.008,true);
-   for(const i of [-1,1]){
-    const u=i*(obj.w*.5-.323),v=-obj.d*.095,c=Math.cos(obj.a),s=Math.sin(obj.a);
-    box(obj.x+c*u-s*v,obj.z+s*u+c*v,.38,.175,.42,.353,i<0?'#dca46a':'#efe6cb',obj.a,3,.086,.43,.42,-i*.25)
-   }
+   cushions(obj,emit);
+   if(cluster>=0&&!items.some(o=>o.room===obj.room&&o.type==='rug'))carpet(obj,g.rooms[cluster],box);
    continue
   }
-  decorate(obj,box,H)
+  decorate(obj,box,H);
+  if(obj.type==='bed')blanket({...obj,color:obj.color||palettes[obj.style]?.[1]},emit)
  }
- const lastFurniture=index.length;
+ cluster=-1;
  zone=0;
  // Obras en pared solo sobre paños despejados.
  for(const room of g.rooms){
   if(!items.length||!['bed','study','hall','live','day'].includes(room.n.kind))continue;
+  cluster=zoneOf(room.n.id)-1;
   const walls=g.walls.filter(e=>e.r===room||e.s===room).sort((a,b)=>b.len-a.len);
   for(const e of walls){
    if(e.len<1.38||e.holes.some(h=>Math.abs(h.t-e.len/2)<h.width/2+.63))continue;
@@ -228,51 +241,14 @@ export function residence(p,g,items,refresh){
  const geo=new T.BufferGeometry();
  for(const [key,arr,n] of [['position',pos,3],['normal',nrm,3],['tone',tone,4],['uv',uv,2],['finish',finish,2]])geo.setAttribute(key,new T.Float32BufferAttribute(arr,n));
  const all=index.concat(mobile);
- const architecture=index.slice(0,ranges[0]?.start??lastFurniture).concat(index.slice(lastFurniture));
- for(let j=0;j<ranges.length;j++){
-  const r=ranges[j],to=ranges[j+1];
-  for(let k=r.start;k<(to?.start??lastFurniture);k++)byRoom[r.room].push(index[k]);
-  for(let k=r.alt;k<(to?.alt??mobile.length);k++)byRoom[r.room].push(mobile[k])
- }
  geo.setIndex(all);
- const motion=new T.BufferGeometry();
- for(const key of Object.keys(geo.attributes))motion.setAttribute(key,geo.attributes[key]);
- motion.setIndex(new T.BufferAttribute(new geo.index.array.constructor(all.length),1).setUsage(T.DynamicDrawUsage));
- const visible=new Set(),fronts=g.rooms.map(()=>[]);
- for(const e of g.walls)if(e.s)for(const h of e.holes)if(['door','open','window'].includes(h.kind)){
-  const a=g.rooms.indexOf(e.r),b=g.rooms.indexOf(e.s);
-  if(a<0||b<0)continue;
-  fronts[a].push({i:b,h});fronts[b].push({i:a,h})
- }
- const forward=new T.Vector3();
- let selection='';
- function viewSet(cam,state){
-  const at=g.rooms.findIndex(r=>contains(r,[cam.position.x,cam.position.z]));
-  if(at<0||state.camera===3){visible.clear();return geo}
-  cam.getWorldDirection(forward);
-  visible.clear();visible.add(at);
-  for(const i of visible)for(const {i:to,h} of fronts[i]){
-   if(visible.has(to)||state.closed.has(h))continue;
-   const along=(h.p[0]-cam.position.x)*forward.x+(h.p[1]-cam.position.z)*forward.z;
-   if(along+h.width*.5+Math.abs(forward.y)*H>-.13)visible.add(to)
-  }
-  if(visible.size===g.rooms.length)return geo;
-  const key=[...visible].join(',');
-  if(selection!==key){
-   selection=key;
-   const dest=motion.index.array;dest.set(architecture);
-   let count=architecture.length;
-   for(const i of visible){dest.set(byRoom[i],count);count+=byRoom[i].length}
-   motion.index.needsUpdate=true;
-   motion.setDrawRange(0,count)
-  }
-  return motion
- }
+ const view=visibility(T,g,H,geo,ranges,index.length);
  const tiles=finishes(),lighting=lightmap(g,p,items);
  const kit=lightingKit(g,H,lighting,tiles,items),uniforms=kit.uniforms;
- const sun=sunlight(g,H,geo,uniforms);
+ const sun=sunlight(g,H,geo,uniforms),depth=contacts(uniforms);
  const mat=new T.ShaderMaterial({vertexShader:pbrVertex,fragmentShader:pbrFragment,uniforms});
  const quick=new T.ShaderMaterial({vertexShader:lightVertex,fragmentShader:lightFragment,uniforms});
+ const economy=new T.ShaderMaterial({defines:{ECONOMY:1},vertexShader:lightVertex,fragmentShader:economyFragment,uniforms});
  const scene=new T.Scene();scene.background=new T.Color('#c7e4ee');
  const mesh=new T.Mesh(geo,mat);mesh.matrixAutoUpdate=false;scene.add(mesh);
  let cap=null;
@@ -308,33 +284,34 @@ export function residence(p,g,items,refresh){
   }
   if(index<0)return;
   if(face.point.y<.025)return {action:'floor',index};
-  if(k===3)return {action:'fabric',index};
   if(k===6)return {action:'blind',index};
-  if(face.point.y>H-.16||geo.attributes.finish.getY(j)>1.1)return {action:'light',index}
+  if(face.point.y>H-.16||geo.attributes.finish.getY(j)>1.1)return {action:'light',index};
+  if(k===3)return {action:'fabric',index}
  }
  return {scene,hit,load:gear.load,
-  quality(low){mesh.material=low?quick:mat},
-  draw(renderer,cam,pose,eye,state,moving){
+  quality(level){mesh.material=level<2?economy:level===2?quick:mat},
+  draw(renderer,cam,pose,eye,state,moving,tier){
    if(pose.cut&&!cap){cap=section(g,p);scene.add(cap)}
    if(cap)cap.visible=!!pose.cut;
    scene.background.set(pose.cut?'#f1f0eb':'#c7e4ee');
    const hd=state.hd&&!moving;
-   const subset=viewSet(cam,state);
-   const ready=gear.show(hd,state,visible.size?visible:null);
+   if(!pose.cut)view.update(cam,state.closed);
+   const ready=gear.show(hd||state.hd&&tier>=2,state,pose.cut?null:view);
    if(state.hd)gear.load();
    geo.setDrawRange(0,index.length+(ready?0:mobile.length));
-   mesh.geometry=!hd?subset:geo;
+   mesh.geometry=pose.cut?geo:view.select(ready,!hd&&tier<2);
    kit.refresh(state,!!pose.cut);doors.sync(state);
    body.place(eye,!!pose.body,!moving,reduced);
-   this.quality(!hd&&!pose.cut);
-   if(hd)sun.prepare(renderer,state);else uniforms.sunReady.value=0;
+   this.quality(hd||pose.cut?3:state.hd?tier:0);
+   if(hd)sun.prepare(renderer,state);else sun.reuse(state);
    kit.reflect(renderer,scene,cam,mesh,quick,hd&&!pose.cut);
+   depth.bake(renderer,scene,cam,hd&&!pose.cut);
    renderer.render(scene,cam)
   },
   dispose(){
    if(cap){cap.geometry.dispose();cap.material.dispose()}
-   gear.dispose();body.dispose();doors.dispose();sun.dispose();kit.dispose();
-   motion.dispose();geo.dispose();lighting.dispose();tiles.dispose();mat.dispose();quick.dispose()
+   gear.dispose();body.dispose();doors.dispose();sun.dispose();depth.dispose();kit.dispose();
+   view.dispose();geo.dispose();lighting.dispose();tiles.dispose();mat.dispose();quick.dispose();economy.dispose()
   }
  }
 }
