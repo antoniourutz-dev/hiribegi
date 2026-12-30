@@ -16,7 +16,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; connect-src 'self' https://api.euskadi.eus blob: data:; script-src 'self' blob: 'sha256-6uVl2Kcc+6UY0azgRiiOheNRkMu8I49DAZ2UDYUgnFM=' 'sha256-1V4O86U6vf+hctgZj2rkR7y0PD1umtY1iHOECgHStTU=' 'sha256-2p3dMsB+CMPMUDmMy0XW6S+RpBZ7paB1nRCYKb/zrp8=' 'sha256-urLm/jnOPvYRksUdyas1fdY16xYTKOMAEHNnBEmUPPU=' 'sha256-JfnV4PE5hn7gG8QWoIITXJ/thuSGHMHGjmihw1ynEuY=' 'sha256-KCZBmYE+I2gZJenjAbtOLWa0kTYqYSGi34BI+AvD9h0='; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+          "value": "default-src 'self'; connect-src 'self' https://api.euskadi.eus blob: data:; script-src 'self' blob: 'sha256-6uVl2Kcc+6UY0azgRiiOheNRkMu8I49DAZ2UDYUgnFM=' 'sha256-YgZwEsD3KLBsHCARA4B7MU75tY9he2vCf0PxLMNbzj0=' 'sha256-2p3dMsB+CMPMUDmMy0XW6S+RpBZ7paB1nRCYKb/zrp8=' 'sha256-urLm/jnOPvYRksUdyas1fdY16xYTKOMAEHNnBEmUPPU=' 'sha256-JfnV4PE5hn7gG8QWoIITXJ/thuSGHMHGjmihw1ynEuY=' 'sha256-KCZBmYE+I2gZJenjAbtOLWa0kTYqYSGi34BI+AvD9h0='; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         },
         {
           "key": "Permissions-Policy",

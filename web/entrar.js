@@ -1,6 +1,29 @@
 (()=>{
 // Extensión del estudio privado. Este adaptador se firma junto con el visor en la CSP.
 const hbAttach=`
+let hbTour=null,hbTourModule=null,hbStarting=false,hbFailed=false,hbRoom;
+function hbVisit(){
+ if(active!=='tour'){
+  hbTour?.close();hbTour=null;hbFailed=false;hbRoom=undefined;return false
+ }
+ if(hbFailed)return false;
+ if(!hbTourModule){
+  if(!hbStarting){
+   hbStarting=true;
+   import('/recorrido.mjs').then(mod=>{hbTourModule=mod}).catch(()=>{hbFailed=true}).finally(()=>{hbStarting=false;later()})
+  }
+  return true
+ }
+ try{
+  if(!hbTour?.active||hbTour.rooms!==roomSet){
+   hbTour?.close();
+   hbTour=hbTourModule.mountTour({project,roomSet,edges,outlineM,posts,extrasM,library,loadGeo,bodyHeight},hbRoom)
+  }else if(hbRoom!==undefined)hbTour.jump(hbRoom);
+  hbRoom=undefined;return true
+ }catch{
+  hbTour?.close();hbTour=null;hbFailed=true;return false
+ }
+}
 function hbValid(p){
  try{
   const geom=window.hbGeo.compute(p.trazado);
@@ -107,6 +130,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-hb-sketch]
 `;
 function hbPrepare(html){
  const changes=new Map([
+  ["if(UI('Studio').hidden||!block)return;let w=canvas.clientWidth", "if(UI('Studio').hidden||!block||hbVisit())return;let w=canvas.clientWidth"],
+  ["function locateEye(r){","function locateEye(r){hbRoom=r?.node.id||'';"],
   ["if(!project)return;\n function walk(n,x,y,w,d,path=[]){","if(!project)return;if(project.trazado)return hbRecalc();\n function walk(n,x,y,w,d,path=[]){"],
   ["if(!walk(p.tree,0,p.w,p.d)","if((p.trazado&&!hbValid(p))||!walk(p.tree,0,p.w,p.d)"],
   ["if(!['x','y'].includes(n.axis)||!finite(n.t,.01,.99))return false;","if(p.trazado)return walk(n.left,depth+1,1,1)&&walk(n.right,depth+1,1,1);if(!['x','y'].includes(n.axis)||!finite(n.t,.01,.99))return false;"],

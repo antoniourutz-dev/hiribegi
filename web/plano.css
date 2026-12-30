@@ -157,3 +157,11 @@ dialog.gallery{width:100vw;height:100dvh;max-width:none;max-height:none;inset:0;
  .gMagic{margin-bottom:7px;padding-bottom:4px}.gBrief{margin-bottom:5px}.study .expense{flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px 10px}.expense b{font-size:16px}.expense span{font-size:12px}}
 @media(max-width:380px){.gTop .requestBtn svg{display:none}.gTop button{font-size:11px;padding-inline:6px}.gOptions button,.gOptions .grade{font-size:10px}.gOptions small{font-size:9px}}
 @media(max-height:520px) and (max-width:860px){.gContent{grid-template-rows:100%}.gMagic{display:block}.gOptions button{min-height:32px}.gOptions small{display:none}.gZoom{display:flex}.gTop{height:44px}}
+[data-g=expand]{display:none}
+.walking [data-g=expand]{display:flex;position:absolute;top:85px;left:20px;background:#113a32dc;color:#fff;border:1px solid #ffffff44;min-height:32px}
+.walking .gCanvas{cursor:grab;touch-action:none}
+.walking .gCanvas:active{cursor:grabbing}
+.walking.immersive .gTop,.walking.immersive .gOptions,.walking.immersive .gSide,.walking.immersive .gHint{display:none}
+.walking.immersive,.walking.immersive .gContent{grid-template-columns:100%;grid-template-rows:100%}
+@media(max-width:860px){.walking [data-g=expand]{top:69px;left:10px;font-size:12px}}
+@media(max-height:520px){.walking [data-g=expand]{top:10px;left:10px}}

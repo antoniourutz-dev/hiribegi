@@ -1,3 +1,4 @@
+import {directions as keys} from './movimiento.mjs';
 import {makeView} from './maqueta.mjs';
 import {design,original,inspect} from './diseno.mjs';
 import {compute} from './trazo.mjs';
@@ -16,20 +17,20 @@ function map(g){
  ${g.walls.map(e=>`<path d="M${e.a}L${e.b}" stroke="#34584c" stroke-width="${t*.5}"/>`).join('')}
  <g id="eye"><path d="M0 0L1 -.6L1 .6Z" fill="#247a69" opacity=".3"/><circle r=".24" fill="#f2ae54" stroke="#15433a" stroke-width=".08"/></g></svg>`
 }
-export function gallery(root,plan,accept,ask=false){
+export function gallery(root,plan,accept,ask=false,visit=false){
  const d=document.createElement('dialog');d.className='gallery';d.setAttribute('aria-label','Reformas en 3D');
  root.append(d);
  d.innerHTML='<div class="preparing">Preparando las distribuciones y el mobiliario…</div>';
  d.showModal();
- let view,all,ix=0,walk=false,shown=true,frame,at,person=-1;
- const held=new Set(),before=compute(plan),measured=compute(uses(plan).p);
+ let view,all,ix=0,walk=false,shown=true,person=-1;
+ const before=compute(plan),measured=compute(uses(plan).p);
  let panel,rates=defaults(),target={},showBase=false;
  const pause=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
  const $=s=>d.querySelector(s),btn=(k,label,cls='')=>`<button data-g="${k}" class="${cls}">${label}</button>`;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let animate=!reduced;
  try{if(!reduced)animate=localStorage.getItem('hiribegi:efecto')!=='off'}catch{}
- const clear=()=>{held.clear();cancelAnimationFrame(frame);frame=0};
+ const clear=()=>view?.stop();
  const close=()=>{panel?.close();clear();window.removeEventListener('blur',clear);view?.destroy();if(d.open)d.close();d.remove()};
  d.oncancel=e=>{e.preventDefault();if(panel?.open){if(!panel.locked)panel.close();return}close()};
  window.addEventListener('blur',clear);
@@ -75,43 +76,33 @@ export function gallery(root,plan,accept,ask=false){
   }
   $('#eye').setAttribute('transform',`translate(${cam.x} ${cam.z}) rotate(${cam.yaw*180/Math.PI}) scale(${scale})`)
  }
- function enter(i=0){
+ function enter(i){
+  if(i==null){const r=all[ix].g.rooms.findIndex(r=>['live','day'].includes(r.n.kind));i=Math.max(0,r)}
   if(showBase)play();
   if(!walk){
-   walk=true;person=-1;d.classList.add('walking');view.walk(true,update);
+   $('[data-g=expand]').textContent='Ampliar';$('[data-g=expand]').setAttribute('aria-pressed','false');
+   walk=true;person=-1;d.classList.add('walking');view.walk(true,update,i);
    $('.gHint').textContent='Arrastra para mirar · Mueve con las flechas o WASD'
-  }
-  view.jump(i);
+  }else view.jump(i);
   $('.gView').focus({preventScroll:true})
  }
  function leave(){
-  clear();walk=false;d.classList.remove('walking');view.walk(false);render()
+  clear();walk=false;d.classList.remove('walking','immersive');view.walk(false);render()
  }
- function tick(t){
-  if(!walk||!held.size){frame=0;return}
-  const dt=Math.min(.09,(t-at)/1000);at=t;
-  const dir=(a,b)=>Number(held.has(a))-Number(held.has(b));
-  view.move(dir('up','down')*dt*1.72,dir('right','left')*dt*1.55,dir('turnR','turnL')*dt*1.9);
-  frame=requestAnimationFrame(tick)
- }
- function press(k){held.add(k);if(!frame){at=performance.now()-30;frame=requestAnimationFrame(tick)}}
- function release(k){if(held.delete(k)&&!held.size&&frame){tickOnce(k);clear()}}
- function tickOnce(k){view.move(k==='up'?.048:k==='down'?-.048:0,k==='right'?.048:k==='left'?-.048:0,k==='turnR'?.06:k==='turnL'?-.06:0)}
- const keys={w:'up',s:'down',a:'left',d:'right',arrowup:'up',arrowdown:'down',arrowleft:'turnL',arrowright:'turnR'};
  d.onkeydown=e=>{
   if(panel?.open)return;
   const k=keys[e.key.toLowerCase()];
   if($('.gConfirm')&&!$('.gConfirm').hidden){if(e.key==='Escape'){e.preventDefault();$('.gConfirm').hidden=true}return}
   if(walk&&e.key==='Escape'){e.preventDefault();leave();return}
   if(!walk||!k)return;
-  e.preventDefault();press(k)
+  e.preventDefault();view.press(k)
  };
- d.onkeyup=e=>release(keys[e.key.toLowerCase()]);
+ d.onkeyup=e=>view?.release(keys[e.key.toLowerCase()]);
  d.onpointerdown=e=>{
   const b=e.target.closest('[data-move]');if(!b)return;
-  e.preventDefault();b.setPointerCapture(e.pointerId);press(b.dataset.move)
+  e.preventDefault();b.setPointerCapture(e.pointerId);view.press(b.dataset.move)
  };
- d.addEventListener('lostpointercapture',e=>release(e.target.dataset.move));
+ d.addEventListener('lostpointercapture',e=>view?.release(e.target.dataset.move));
  d.addEventListener('click',e=>{
   const a=e.target.closest('button[data-g]')?.dataset.g;
   if(!a)return;
@@ -133,6 +124,11 @@ export function gallery(root,plan,accept,ask=false){
   if(a.startsWith('pick')){ix=+a.slice(4);play()}
   if(a.startsWith('jump'))enter(+a.slice(4));
   if(a==='visit')enter();
+  if(a==='expand'){
+   const on=d.classList.toggle('immersive');
+   const b=$('[data-g=expand]');b.textContent=on?'Ver panel':'Ampliar';
+   b.setAttribute('aria-pressed',String(on))
+  }
   if(a==='leave')leave();
   if(a==='near'||a==='far')view.scale(a==='near'?1.16:.86);
   if(a==='fit')view.reset();
@@ -159,7 +155,7 @@ export function gallery(root,plan,accept,ask=false){
     <div class="gView" tabindex="0">
      <canvas class="gCanvas" aria-label="Vivienda amueblada en 3D"></canvas><canvas class="spark" aria-hidden="true"></canvas>
      <div class="gBadge"><strong class="gTitle"></strong><small class="gMeta"></small></div>
-     <div class="tinyMap"></div>
+     <div class="tinyMap"></div>${btn('expand','Ampliar')}
      <div class="gZoom">${btn('base','Ver original')+btn('near','+')+btn('far','−')+btn('fit','Centrar')}</div>
      <div class="gDock">${btn('visit','Entrar en la vivienda →','hot')+btn('replay','✦ Repetir magia')+btn('leave','← Maqueta','hot')}</div>
      <div class="pad">${[['turnL','↶','Girar a la izquierda'],['up','↑','Avanzar'],['turnR','↷','Girar a la derecha'],['left','←','Izquierda'],['down','↓','Retroceder'],['right','→','Derecha']].map(([k,t,label])=>`<button data-move="${k}" aria-label="${label}">${t}</button>`).join('')}</div>
@@ -181,7 +177,11 @@ export function gallery(root,plan,accept,ask=false){
     },
     exit(){target={};all=original(plan,rates);ix=0;play()}
    });
-   view=makeView($('.gCanvas'),$('.spark'));play();$('.gView').focus();if(ask)panel.show()
+   view=makeView($('.gCanvas'),$('.spark'));
+   if(visit){
+    render();const o=all[ix];view.build(o.p,o.g,o.items);
+    enter();$('[data-g=expand]').click()
+   }else{play();$('.gView').focus();if(ask)panel.show()}
   }catch(error){d.innerHTML='<div class="preparing">'+esc(error.message||'Revisa la geometría del plano.')+btn('close','Volver al plano')+'</div>'}
  }));
  return close

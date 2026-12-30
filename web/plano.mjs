@@ -410,10 +410,10 @@ export function mount(host,ctx=null){
   if(scene)view.scale(n);else{zoom=clamp(zoom*n,.48,5);paint()}
  }
  function activate(k){
-  if(k==='ideas'||k==='request'){
+  if(k==='ideas'||k==='request'||k==='visit'){
    check(p.closed,'Cierra el contorno primero.');
    stopLive();
-   return gallery(root,p,next=>{commit(next,null,true);$('side').scrollTop=0},k==='request')
+   return gallery(root,p,next=>{commit(next,null,true);$('side').scrollTop=0},k==='request',k==='visit')
   }
   if(k==='inside'){
    check(p.closed,'Cierra el contorno primero.');clearInk();drawing=[];lastStroke=null;strokeInfo='';gesture='auto';sel=ghost=null;tool='inside';scene=false;refresh(false);$('side').scrollTop=0;return
@@ -587,8 +587,8 @@ export function mount(host,ctx=null){
   destroyed=true;clearTimeout(preview);cloud.destroy();observer.disconnect();view.destroy();clearTimeout(toast);window.removeEventListener('keydown',keyboard,true);ctx?.exit()
  }
  window.addEventListener('keydown',keyboard,true);refresh();$('save').textContent=example?'Ejemplo editable':p.ring.length?'Guardado en este navegador':'Nuevo boceto';
- if(!ctx&&['#reformas','#disenar'].includes(location.hash)){
-  if(p.closed)activate(location.hash==='#disenar'?'request':'ideas');else warn('Cierra el contorno para comparar reformas en 3D.')
+ if(!ctx&&['#reformas','#disenar','#visita'].includes(location.hash)){
+  if(p.closed)activate(location.hash==='#disenar'?'request':location.hash==='#visita'?'visit':'ideas');else warn('Cierra el contorno para comparar reformas en 3D.')
  }
  return exit
 }

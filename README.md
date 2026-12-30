@@ -18,7 +18,15 @@ Dibuja los tabiques de uno en uno. El reconocimiento geométrico prolonga las l�
 
 [Reformas 3D](https://hiribegi.vercel.app/plano#reformas) genera tres vistas sobre el mismo perímetro. Prueba a retirar un tabique, separar un despacho, ajustar las divisiones o ampliar puertas. Si la planta no permite otras divisiones, las opciones restantes son de interiorismo y se identifican como tales. Se indican los pasos propuestos para comunicar estancias y las limitaciones detectadas. Las sugerencias requieren comprobar la estructura, instalaciones, recorridos y normativa.
 
-**Aparición mágica** anima las piezas por turnos. Puedes ocultarlas, repetir el efecto o desactivarlo. La preferencia de movimiento reducido del dispositivo tiene prioridad. Pulsa **Entrar en la vivienda** y arrastra para mirar. Usa WASD, las flechas o los mandos táctiles. La visita permite atravesar el mobiliario y limita el paso por paredes y pilares. Los botones de estancia permiten cambiar de habitación.
+**Aparición mágica** anima las piezas por turnos. Puedes ocultarlas, repetir el efecto o desactivarlo. La preferencia de movimiento reducido del dispositivo tiene prioridad.
+
+### Visita interior
+
+[Entra en la vivienda](https://hiribegi.vercel.app/plano#visita) para recorrer el borrador local o la planta de ejemplo a pantalla completa. En una reforma, pulsa **Entrar en la vivienda** y **Ampliar**. Usa **Ver panel** para saltar a otra estancia y **Maqueta** para salir. Arrastra para mirar, usa la rueda para avanzar, las flechas para caminar y girar o las teclas WASD para caminar y desplazarte lateralmente. También puedes mantener pulsados los mandos táctiles. La cámara esquiva tabiques, pilares y armarios altos. Permite atravesar muebles bajos para facilitar la inspección.
+
+La visita del editor y la del atlas comparten el visor WebGL 2. La geometría estática se agrupa en una sola malla. El sombreado de contacto y la luz de las ventanas se calculan al preparar la estancia. Con una carga gráfica sostenida, baja la resolución de movimiento y se recupera al parar. Sin WebGL 2 se utiliza una proyección simplificada. El paisaje exterior, los materiales y la iluminación son ilustrativos. No reproducen vistas reales ni un estudio de soleamiento.
+
+El sofá incluye una versión optimizada de [Sofa 02 de Kirill Sannikov](https://polyhaven.com/a/sofa_02) bajo [CC0](https://polyhaven.com/license). Las texturas de la visita se generan localmente. Los modelos privados del atlas solo se cargan dentro de la sesión correspondiente.
 
 **Usar propuesta** sustituye el borrador tras confirmar. La distribución y la paleta se guardan con el plano y el mobiliario se genera de nuevo al abrirlo. Si el proyecto ya está vinculado a Supabase, el cambio se sincroniza. Mientras comparas alternativas, el plano original queda intacto.
 
