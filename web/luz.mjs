@@ -236,6 +236,7 @@ export const lightVertex=common+historyVertex+`
    if(opts.b>.83)base*=vec3(.61,.46,.39);
   }
   if(k==3.&&opts.a>.12&&finish.y<.4)base=dye(opts.a);
+  if(k==9.&&opts.a>.12&&tone.a>.5)base=dye(opts.a)*1.24;
   vUV=uv;
   if(vSun>.5&&surfaceReady>.5)vUV*=k==4.?1.52:1.18;
   float lit=.874+dot(normal,vec3(-.095,.13,.06))+.02*max(normal.y,0.);
@@ -274,14 +275,15 @@ export const lightVertex=common+historyVertex+`
  }`;
 // Dos lecturas en el perfil más ligero. Las luces se interpolan desde los vértices.
 export const economyFragment=`
- uniform sampler2D tiles;
+ uniform sampler2D tiles,furnitureMap;
  uniform sampler2D lighting;
  varying vec2 vUV,vOffset,vFloor;
  varying vec3 vPaint;
  varying float vSun;
  void main(){
   vec3 albedo=vec3(.946);
-  if(vOffset.x+vOffset.y>.5)albedo=textureLod(tiles,(vOffset+.007+fract(vUV)*.986)/3.,1.).rgb;
+  if(vOffset.y>2.5)albedo=textureLod(furnitureMap,vUV,0.).rgb;
+  else if(vOffset.x+vOffset.y>.5)albedo=textureLod(tiles,(vOffset+.007+fract(vUV)*.986)/3.,1.).rgb;
   vec3 light=vec3(.996,.995,.99);
   if(vSun>.5)light=textureLod(lighting,vFloor,1.).rgb*1.17;
   gl_FragColor=vec4(albedo*vPaint*light,1.);

@@ -191,3 +191,14 @@ assert.ok(yaw-previous<=.1661);
 for(let i=0;i<36;i++)next(started+104+i*16);
 assert.ok(Math.abs(yaw-.52)<.0003);
 waitGpu.stop();
+
+const bursts=pacing();bursts.probe(140,false);
+const calm=bursts.wait;
+bursts.settle(1000);bursts.resume(1710);
+assert.ok(bursts.wait>calm);
+bursts.settle(2010);bursts.resume(2670);
+assert.ok(bursts.wait>1000);
+bursts.settle(2800);bursts.resume(5700);
+assert.equal(bursts.wait,calm);
+bursts.settle(6100);bursts.resume(6600);bursts.resetBurst();
+assert.equal(bursts.wait,calm);

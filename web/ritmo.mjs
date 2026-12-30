@@ -10,12 +10,23 @@ const levels=[
 export function pacing(){
  let level=2,cost=0,good=0,load=0,slow=false;
  const frames=new Float32Array(120);
- let pos=0,n=0,profile=-1;
+ let pos=0,n=0,profile=-1,rest=0,bursts=0;
  return {
   get tier(){return level},
   get slow(){return slow},
   // No cambiar continuamente el tamaño de los buffers. Solo al superar un umbral sostenido.
-  get wait(){return slow?690:level===0?460:level===1?260:110},
+  // Tras varios gestos seguidos, dar prioridad a la siguiente entrada.
+  // El siguiente reposo prolongado vuelve a utilizar el tiempo normal.
+  get wait(){
+   const base=slow?840:level===0?620:level===1?340:110;
+   return base+Math.min(460,bursts*(level<2?230:110))
+  },
+  settle(now){rest=now},
+  resume(now){
+   if(rest)bursts=now-rest<1550?Math.min(2,bursts+1):0;
+   rest=0
+  },
+  resetBurst(){rest=bursts=0},
   get stillPixels(){return slow?420000:[680000,1024000,1510000,1970000,1970000][level]},
   // El modo manual fija el sombreado. Los píxeles se siguen adaptando si hay presión.
   quality(mode=0){return mode===2?4:mode===1?0:level},

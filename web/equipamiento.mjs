@@ -1,7 +1,7 @@
 import {walkingProps} from './lote.mjs';
 import * as T from './three.module.min.js';
 const source=name=>new URL('./materiales/'+name,import.meta.url).href;
-export function equipment(scene,items,uniforms,refresh,g){
+export function equipment(scene,items,uniforms,refresh,g,prepare){
  let dead=false,ready=false,loading=null,pending=false,published=false;
  const group=new T.Group(),sky=new T.HemisphereLight(0xfffaf4,0xab9d8c,2.1),sun=new T.DirectionalLight(0xffedd7,1.88);
  sun.position.set(-4,7,3);group.visible=false;scene.add(group,sky,sun);
@@ -83,7 +83,6 @@ export function equipment(scene,items,uniforms,refresh,g){
    uniforms.hardwood.value=oak;uniforms.terrazzo.value=stone
   }
   ready=settled.slice(2).every(t=>t.status==='fulfilled');
-  if(ready)batch=walkingProps(scene,group,uniforms,variants);
   pending=true;refresh()
  }
  return {load(){
@@ -102,7 +101,13 @@ export function equipment(scene,items,uniforms,refresh,g){
   if(pending&&!moving){
    uniforms.surfaceReady.value=uniforms.hardwood.value?1:0;
    uniforms.streetReady.value=uniforms.street.value?1:0;
-   batch?.warm(renderer,cam)
+   if(ready){
+    batch=walkingProps(scene,group,uniforms,variants);
+    if(batch){
+     prepare(batch);
+     batch.warm(renderer,cam)
+    }
+   }
    pending=false;published=true;uniforms.tiles.value.needsUpdate=true
   }
   const visible=enabled&&ready&&published;const compact=!!batch&&visible&&moving&&tier<4;
@@ -119,7 +124,7 @@ export function equipment(scene,items,uniforms,refresh,g){
   sky.color.set([0xfffaf4,0xffd0ad,0x829cdb][state.time]);
   sky.intensity=[2.09,1.5,.63][state.time]+(lamp?1:0);
   sun.intensity=[1.49,1.3,.27][state.time]+(lamp?1.12:0)
-  batch?.show(compact,sky,sun);
+  batch?.show(compact&&tier>0,sky,sun);
   return visible
  },dispose(){dead=true;batch?.dispose();release();group.clear();scene.remove(group,sky,sun)}}
 }

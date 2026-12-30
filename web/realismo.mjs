@@ -1,3 +1,4 @@
+import {joinWalk} from './lote.mjs';
 import {continuity} from './continuidad.mjs';
 import {contacts} from './oclusion.mjs';
 import {blanket,cushions,curtains,carpet} from './textil.mjs';
@@ -318,7 +319,13 @@ export function residence(p,g,items,refresh){
  const scene=new T.Scene();scene.background=new T.Color('#c7e4ee');
  const mesh=new T.Mesh(geo,mat);mesh.matrixAutoUpdate=false;scene.add(mesh);
  let cap=null;
- const gear=equipment(scene,items,uniforms,refresh,g);
+ let combined=null;
+ uniforms.furnitureMap={value:null};
+ const gear=equipment(scene,items,uniforms,refresh,g,batch=>{
+  const small=joinWalk(geo,ranges,batch,uniforms);
+  const cull=visibility(T,g,H,small.joined,small.blocks,0);
+  combined={cull,dispose(){cull.dispose();small.dispose()}}
+ });
  const body=occupant(scene),doors=panels(scene);
  const ray=new T.Raycaster();
 
@@ -342,8 +349,9 @@ export function residence(p,g,items,refresh){
    return {action:'door'+state.doors.findIndex(o=>o.h===gap.h)}
   }
   if(!face)return;
-  const j=face.face.a,k=geo.attributes.finish.getX(j),index=geo.attributes.tone.getW(j)-1;
-  if(geo.attributes.finish.getY(j)<0){
+  const j=face.face.a,attrs=mesh.geometry.attributes,k=attrs.finish.getX(j),index=attrs.tone.getW(j)-1;
+  if(k===9)return index>=0?{action:'fabric',index}:null;
+  if(attrs.finish.getY(j)<0){
    const q=face.point.clone().addScaledVector(face.face.normal,.06);
    const id=g.rooms.findIndex(r=>contains(r,[q.x,q.z]));
    if(id>=0)return {action:'paint',index:id}
@@ -351,7 +359,7 @@ export function residence(p,g,items,refresh){
   if(index<0)return;
   if(face.point.y<.025)return {action:'floor',index};
   if(k===6)return {action:'blind',index};
-  if(face.point.y>H-.16||geo.attributes.finish.getY(j)>1.1)return {action:'light',index};
+  if(face.point.y>H-.16||attrs.finish.getY(j)>1.1)return {action:'light',index};
   if(k===3)return {action:'fabric',index}
  }
  return {scene,hit,load:gear.load,
@@ -361,11 +369,29 @@ export function residence(p,g,items,refresh){
    if(cap)cap.visible=!!pose.cut;
    scene.background.set(pose.cut?'#f1f0eb':'#c7e4ee');
    const hd=state.hd&&!moving;
-   if(!pose.cut)view.update(cam,state.closed);
-   const ready=gear.show(state.hd,state,pose.cut?null:view,moving,tier,renderer,cam);
+   const single=combined&&state.hd&&moving&&tier===0&&!pose.cut;
+   const active=single?combined.cull:view;
+   if(!pose.cut)active.update(cam,state.closed);
+   const ready=gear.show(state.hd,state,pose.cut?null:active,moving,tier,renderer,cam);
    if(state.hd)gear.load();
+   // Preparar el índice, el mapa y el programa de paseo en el primer
+   // reposo. Así el próximo gesto no paga la carga inicial de los búferes.
+   if(hd&&!pose.cut&&combined&&!combined.warmed){
+    const pixel=new T.WebGLRenderTarget(1,1),old=renderer.getRenderTarget();
+    combined.cull.update(cam,state.closed);
+    mesh.geometry=combined.cull.select(true,true);mesh.material=economy;
+    try{
+     renderer.setRenderTarget(pixel);renderer.render(mesh,cam);combined.warmed=true
+    }finally{
+     renderer.setRenderTarget(old);pixel.dispose()
+    }
+   }
    geo.setDrawRange(0,index.length+(ready?0:mobile.length));
-   mesh.geometry=pose.cut?geo:view.select(ready,!hd&&tier<2);
+   if(single&&ready)mesh.geometry=active.select(true,true);
+   else{
+    if(single)view.update(cam,state.closed);
+    mesh.geometry=pose.cut?geo:view.select(ready,!hd&&tier<2)
+   }
    kit.refresh(state,!!pose.cut);doors.sync(state);
    body.place(eye,pose.step,moving&&tier<3,state);
    this.quality(hd||pose.cut?3:state.hd?tier:0);
@@ -390,7 +416,7 @@ export function residence(p,g,items,refresh){
   dispose(){
    if(cap){cap.geometry.dispose();cap.material.dispose()}
    gear.dispose();body.dispose();doors.dispose();sun.dispose();depth.dispose();history.dispose();kit.dispose();
-   view.dispose();geo.dispose();lighting.dispose();tiles.dispose();mat.dispose();quick.dispose();economy.dispose()
+   combined?.dispose();view.dispose();geo.dispose();lighting.dispose();tiles.dispose();mat.dispose();quick.dispose();economy.dispose()
   }
  }
 }

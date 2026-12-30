@@ -73,7 +73,7 @@ export function walkingProps(scene,group,u,indices){
  });
  const mesh=new T.Mesh(geometry,material);
  mesh.visible=false;mesh.frustumCulled=false;mesh.renderOrder=-1;scene.add(mesh);
- return {
+ return {geometry,parts:ranges,maps,
   // Forzar el primer uso real de las texturas y el programa fuera del primer paso.
   warm(renderer,cam){
    const pixel=new T.WebGLRenderTarget(1,1),old=renderer.getRenderTarget();
@@ -102,4 +102,47 @@ export function walkingProps(scene,group,u,indices){
   },
   dispose(){scene.remove(mesh);geometry.dispose();material.dispose()}
  }
+}
+
+// El nivel de entrada comparte el dibujo de la arquitectura. Solo se copian
+// los vértices realmente usados por los índices de navegación.
+export function joinWalk(building,ranges,props,u){
+ const {geometry,parts,maps}=props;
+ const sheet=document.createElement('canvas');
+ sheet.width=sheet.height=1024;
+ const ctx=sheet.getContext('2d');
+ for(let i=0;i<maps.length;i++)ctx.drawImage(maps[i].image,512*(i%2),512*(i>>1),512,512);
+ const map=new T.CanvasTexture(sheet);
+ map.flipY=false;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
+ u.furnitureMap.value=map;
+ const used=new Map(),index=[],blocks=[];
+ for(const r of ranges){
+  if(r.fine||r.proxy)continue;
+  const start=index.length;
+  for(const id of r.light||r.tri){
+   if(!used.has(id))used.set(id,used.size);
+   index.push(used.get(id))
+  }
+  blocks.push({room:r.room,other:r.other,box:r.box,start,count:index.length-start})
+ }
+ const first=used.size,joined=new T.BufferGeometry();
+ for(const [name,a] of Object.entries(building.attributes)){
+  const s=a.itemSize,attr=new T.BufferAttribute(new Float32Array((first+geometry.attributes.position.count)*s),s);
+  for(const [from,to] of used)attr.copyAt(to,a,from);
+  joined.setAttribute(name,attr)
+ }
+ const dst=joined.attributes,src=geometry.attributes;
+ for(let i=0;i<src.position.count;i++){
+  const id=src.kind.getX(i),k=i+first;
+  dst.position.copyAt(k,src.position,i);dst.normal.copyAt(k,src.normal,i);
+  dst.uv.setXY(k,(id%2+src.uv.getX(i))*.5,((id>>1)+src.uv.getY(i))*.5);
+  dst.tone.setXYZW(k,1,1,1,src.kind.getY(i));dst.finish.setXY(k,9,.5)
+ }
+ for(const p of parts){
+  const start=index.length;
+  for(let i=p.first;i<p.end;i++)index.push(first+geometry.index.array[i]);
+  blocks.push({room:p.wrap.userData.room,start,count:index.length-start})
+ }
+ joined.setIndex(index);
+ return {joined,blocks,dispose(){joined.dispose();map.dispose()}}
 }

@@ -269,6 +269,8 @@ export function makeView(canvas,effects=null,book=null){
  }
  function refineWhenReady(){
   if(!tour||destroyed||moving||!renderer)return cancelRefine();
+  // No empezar un pase costoso mientras el dedo aún esté sobre la vista.
+  if(down||document.hidden){refine=setTimeout(refineWhenReady,100);return}
   if(!gpu.ready()){refine=setTimeout(refineWhenReady,16);return}
   if(mode.camera===3||budget.tier>=3){cancelRefine();draw();return}
   if(!passes)passes=draw(last,true);
@@ -277,7 +279,7 @@ export function makeView(canvas,effects=null,book=null){
   else cancelRefine()
  }
  function firstLook(){
-  cancelRefine();lastPresent=0;budget.pause();
+  cancelRefine();lastPresent=0;budget.pause();budget.resetBurst();
   preview=!!renderer&&mode.hd;
   if(preview){
    const start=performance.now();
@@ -287,7 +289,7 @@ export function makeView(canvas,effects=null,book=null){
  }
  function settle(){
   if(!moving)return;
-  moving=false;lastPresent=0;budget.pause();
+  moving=false;lastPresent=0;budget.pause();budget.settle(performance.now());
   if(renderer&&mode.hd){
    cancelRefine();preview=true;refine=setTimeout(refineWhenReady,budget.wait)
   }else if(!renderer)draw()
@@ -362,10 +364,10 @@ export function makeView(canvas,effects=null,book=null){
    draw();return animating
   },settle,()=>mode.pace*(mode.camera===1?.79:1),()=>{
    if(preview)cancelRefine();
-   const ready=gpu.ready(true);
+   const ready=gpu.ready(moving&&presented);
    if(!ready&&!moving)budget.probe(0,false);
    return ready
-  },cancelRefine);
+  },()=>{budget.resume(performance.now());cancelRefine()});
   if(renderer&&(enabled||group.children.length))draw();else build(p,g,items)
  }
  canvas.onpointerdown=e=>{if(down)return;down=e;canvas.setPointerCapture(e.pointerId)};
