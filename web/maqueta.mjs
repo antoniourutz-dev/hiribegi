@@ -15,6 +15,7 @@ export function makeView(canvas,effects=null){
  const scene=new T.Scene(),group=new T.Group(),sun=new T.DirectionalLight('#fff1da',2.15);
  const fp=new T.PerspectiveCamera(66,1,.035,150);
  let interior,driver,delay=0,idle=0,slow=0,scaleFactor=1,dirty=0,destroyed=false;
+ let motionScale=.78,stable=0;
  let tour=null,items=[],item=null,segments=[],show=true,magicFrame=0,magicStart=0,onMove=null;
  const ctx=effects?.getContext('2d');
  const unit=new T.BoxGeometry(),mats=new Map(),woods=new Map();
@@ -104,14 +105,19 @@ export function makeView(canvas,effects=null){
   if(!walkOnly)draw();
   if(renderer&&effects&&furniture?.length&&window.requestIdleCallback)delay=setTimeout(warmup,240)
  }
+ function prepareInterior(){
+  interior=residence(p,g,show?items:[]);
+  // Preparar los dos programas antes del primer gesto evita compilar durante un giro.
+  interior.quality(true);renderer.compile(interior.scene,fp);
+  interior.quality(false);renderer.compile(interior.scene,fp)
+ }
  function warmup(){
   if(tour||interior||destroyed)return;
   if(frame||magicStart||down){delay=setTimeout(warmup,330);return}
   idle=window.requestIdleCallback(()=>{
    idle=0;
    if(tour||interior||destroyed||down||frame||magicStart)return;
-   interior=residence(p,g,show?items:[]);
-   renderer.compileAsync(interior.scene,fp).catch(()=>{})
+   prepareInterior()
   })
  }
  // Project the same solids on devices without WebGL2.
@@ -203,6 +209,7 @@ export function makeView(canvas,effects=null){
    }
    fp.position.set(eye.x,eye.y,eye.z);
    fp.lookAt(eye.x+Math.cos(eye.yaw),eye.y+Math.tan(eye.pitch),eye.z+Math.sin(eye.yaw));
+   interior.quality(scaleFactor<.93);
    renderer.render(interior.scene,fp);return
   }
   if(magicStart)animatePieces(performance.now()-magicStart,w,h,h/size);
@@ -229,11 +236,20 @@ export function makeView(canvas,effects=null){
    cancelAnimationFrame(magicFrame);magicStart=0;animatePieces(Infinity,1,1,1);
    if(renderer)renderer.shadowMap.needsUpdate=true
   }
-  if(renderer&&enabled&&!interior)interior=residence(p,g,show?items:[]);
+  if(renderer&&enabled&&!interior)prepareInterior();
   tour=enabled?visitor(p,g,show?items:[],i):null;
   if(tour)driver=navigator3D(tour,ms=>{
-   slow=ms>27?slow+1:Math.max(0,slow-1);
-   if(slow>=6&&scaleFactor>.68){scaleFactor=scaleFactor===1?.82:.66;slow=0}
+   // Conservar la calidad que ha sostenido el dispositivo durante el último giro.
+   // El fotograma en reposo siempre recupera la resolución y el sombreado completos.
+   slow=ms>30?slow+(ms>=65?2:1):Math.max(0,slow-1);
+   stable=ms<21?stable+1:0;
+   if(slow>=3){
+    motionScale=motionScale===1?.78:motionScale>.65?.60:.49;
+    slow=0
+   }else if(stable>=44){
+    motionScale=motionScale<.6?.61:motionScale<.75?.78:1;stable=0
+   }
+   scaleFactor=motionScale;
    draw()
   },settle);
   if(renderer)draw();else build(p,g,items)

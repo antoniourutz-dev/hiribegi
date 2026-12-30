@@ -3,7 +3,7 @@ import {finishes,lightmap} from './acabados.mjs';
 import {decorate} from './detalle.mjs';
 import {palettes} from './muebles.mjs';
 import {sofa} from './sofa.mjs';
-import {point,inside,near} from './trazo.mjs';
+import {point,inside} from './trazo.mjs';
 
 // Una malla indexada para toda la vivienda. No hay un paso de sombras por fotograma.
 const vertex=`
@@ -21,6 +21,7 @@ const fragment=`
  uniform sampler2D lighting;
  uniform vec4 lot;
  uniform float height;
+
  varying vec3 vTint,vPos,vN;
  varying vec2 vUV;
  varying float vKind,vGloss;
@@ -48,15 +49,53 @@ const fragment=`
   ambient=mix(ambient,.932,head*max(0.,-n.y));
   bounce=mix(bounce,light*1.24,floorMask*.96);
   if(tile==3.)ambient*=.92+up*.11;
-  vec3 halfV=normalize(viewDir+vec3(-.44,.81,.39));
-  float shine=pow(max(0.,dot(n,halfV)),21.)*.28+pow(1.-abs(clamp(dot(n,viewDir),-1.,1.)),3.)*.25;
-  vec3 col=film*bounce*ambient+vec3(shine*vGloss);
+  vec3 col=film*bounce*ambient;
+  {
+   vec3 halfV=normalize(viewDir+vec3(-.44,.81,.39));
+   float shine=pow(max(0.,dot(n,halfV)),21.)*.28+pow(1.-abs(clamp(dot(n,viewDir),-1.,1.)),3.)*.25;
+   col+=vec3(shine*vGloss);
+  }
   col+=.062*vec3(1.,.945,.84)*max(0.,n.y)*daylight;
   if(tile==6.)col=tex*1.08+vec3(.045,.055,.062);
   if(vGloss>1.5)col=film*1.12;
   float vignette=dot(viewDir,normalize(vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])));
   col*=.83+.17*vignette;
   gl_FragColor=vec4(clamp(col,0.,1.),1.);
+ }`;
+// El sombreado reducido comparte la malla, las coordenadas y los mapas. No altera el proyecto.
+const motionVertex=`
+ attribute vec4 tone;
+ attribute vec2 finish;
+ uniform vec4 lot;
+ varying vec2 vUV,vOffset,vFloor;
+ varying vec3 vPaint;
+ varying float vSun;
+ void main(){
+  float k=finish.x;
+  vUV=uv;vOffset=vec2(mod(k,3.),floor(k/3.));
+  if(k==6.){
+   vec3 dir=normalize(cameraPosition-position);
+   vUV=clamp(uv*.80+.1+vec2(-dir.x-dir.z,dir.y)*.061,.012,.988);
+  }
+  float lit=.85+dot(normal,vec3(-.106,.16,.08))+.051*max(normal.y,0.);
+  if(normal.y<-.95)lit=.92;
+  vPaint=tone.rgb*lit;
+  if(k==6.||finish.y>1.5)vPaint=tone.rgb*1.14;
+  vFloor=(position.xz-lot.xy)/lot.zw;
+  vSun=position.y<.03&&normal.y>.95?1.:0.;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+ }`;
+const motionFragment=`
+ uniform sampler2D tiles;
+ uniform sampler2D lighting;
+ varying vec2 vUV,vOffset,vFloor;
+ varying vec3 vPaint;
+ varying float vSun;
+ void main(){
+  vec3 albedo=textureLod(tiles,(vOffset+.007+fract(vUV)*.986)/3.,1.).rgb;
+  vec3 sun=textureLod(lighting,vFloor,1.).rgb;
+  vec3 light=mix(vec3(.854,.858,.889)+.224*sun,sun*1.25,vSun);
+  gl_FragColor=vec4(albedo*vPaint*light,1.);
  }`;
 const plain=new T.BoxGeometry(),soft=new T.BoxGeometry(1,1,1,3,3,3);
 const cone=new T.CylinderGeometry(.5,.4,1,16),round=new T.CylinderGeometry(.5,.5,1,18);
@@ -240,7 +279,11 @@ export function residence(p,g,items){
  const tiles=finishes(),lighting=lightmap(g,p,items);
  const uniforms={tiles:{value:tiles},lighting:{value:lighting},height:{value:H},lot:{value:new T.Vector4(b.x,b.y,b.w,b.d)}};
  const mat=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms});
+ const quick=new T.ShaderMaterial({vertexShader:motionVertex,fragmentShader:motionFragment,uniforms});
  const scene=new T.Scene();scene.background=new T.Color('#c7e4ee');
  const mesh=new T.Mesh(geo,mat);mesh.matrixAutoUpdate=false;scene.add(mesh);
- return {scene,dispose(){geo.dispose();lighting.dispose();tiles.dispose();mat.dispose()}}
+ return {scene,
+  quality(low){mesh.material=low?quick:mat},
+  dispose(){geo.dispose();lighting.dispose();tiles.dispose();mat.dispose();quick.dispose()}
+ }
 }

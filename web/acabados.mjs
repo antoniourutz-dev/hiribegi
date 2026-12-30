@@ -10,7 +10,7 @@ function random(seed){
 }
 function map(ctx){
  const t=new T.CanvasTexture(ctx.canvas);
- t.flipY=false;t.anisotropy=2;
+ t.flipY=false;t.minFilter=T.LinearMipmapNearestFilter;
  return t
 }
 function paper(k,x,y,w,h,color){k.fillStyle=color;k.fillRect(x,y,w,h)}
