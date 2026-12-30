@@ -11,7 +11,7 @@ import {sofa} from './sofa.mjs';
 import {point,inside} from './trazo.mjs';
 
 import {sunlight} from './sol.mjs';
-import {lightingKit,pbrVertex,pbrFragment,lightVertex,lightFragment,economyFragment} from './luz.mjs';
+import {lightingKit,pbrVertex,pbrFragment,lightVertex,lightFragment,dayVertex,dayFragment,economyFragment} from './luz.mjs';
 import {equipment} from './equipamiento.mjs';
 import {occupant,panels} from './persona.mjs';
 import {lineOfSight,contains} from './espacio.mjs';
@@ -316,6 +316,7 @@ export function residence(p,g,items,refresh){
  const mat=new T.ShaderMaterial({vertexShader:pbrVertex,fragmentShader:pbrFragment,uniforms});
  const quick=new T.ShaderMaterial({vertexShader:lightVertex,fragmentShader:lightFragment,uniforms});
  const economy=new T.ShaderMaterial({defines:{ECONOMY:1},vertexShader:lightVertex,fragmentShader:economyFragment,uniforms});
+ const daylight=new T.ShaderMaterial({vertexShader:dayVertex,fragmentShader:dayFragment,uniforms});
  const scene=new T.Scene();scene.background=new T.Color('#c7e4ee');
  const mesh=new T.Mesh(geo,mat);mesh.matrixAutoUpdate=false;scene.add(mesh);
  let cap=null;
@@ -379,9 +380,11 @@ export function residence(p,g,items,refresh){
    if(hd&&!pose.cut&&combined&&!combined.warmed){
     const pixel=new T.WebGLRenderTarget(1,1),old=renderer.getRenderTarget();
     combined.cull.update(cam,state.closed);
-    mesh.geometry=combined.cull.select(true,true);mesh.material=economy;
+    mesh.geometry=combined.cull.select(true,true);mesh.material=daylight;
     try{
-     renderer.setRenderTarget(pixel);renderer.render(mesh,cam);combined.warmed=true
+     renderer.setRenderTarget(pixel);renderer.render(mesh,cam);
+     combined.cull.prime(geo=>{mesh.geometry=geo;renderer.render(mesh,cam)});
+     combined.warmed=true
     }finally{
      renderer.setRenderTarget(old);pixel.dispose()
     }
@@ -394,7 +397,8 @@ export function residence(p,g,items,refresh){
    }
    kit.refresh(state,!!pose.cut);doors.sync(state);
    body.place(eye,pose.step,moving&&tier<3,state);
-   this.quality(hd||pose.cut?3:state.hd?tier:0);
+   if(single&&ready&&!uniforms.customized.value)mesh.material=daylight;
+   else this.quality(hd||pose.cut?3:state.hd?tier:0);
    if(hd)sun.prepare(renderer,state);else sun.reuse(state);
    history.use(cam,state,moving&&tier>0,tier);
    const saveLight=()=>{
@@ -416,7 +420,7 @@ export function residence(p,g,items,refresh){
   dispose(){
    if(cap){cap.geometry.dispose();cap.material.dispose()}
    gear.dispose();body.dispose();doors.dispose();sun.dispose();depth.dispose();history.dispose();kit.dispose();
-   combined?.dispose();view.dispose();geo.dispose();lighting.dispose();tiles.dispose();mat.dispose();quick.dispose();economy.dispose()
+   combined?.dispose();view.dispose();geo.dispose();lighting.dispose();tiles.dispose();mat.dispose();quick.dispose();economy.dispose();daylight.dispose()
   }
  }
 }

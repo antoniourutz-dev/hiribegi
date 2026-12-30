@@ -105,38 +105,70 @@ ok=true;next(time+500);assert.equal(frames,1);
 assert.ok(travel<.10);nav.stop();
 console.log('Gesto breve conservado con 500 ms de demora sin atravesar la habitación.');
 
-import {stride,gait} from './web/paso.mjs';
-for(let j=0;j<1000;j++){
- const phase=j/1000,s=stride(phase,1);
- for(const l of s.legs){
-  const y=s.rise-.415*(Math.cos(l.thigh)+Math.cos(l.thigh+l.knee))*Math.cos(l.bank);
-  const z=-.415*(Math.sin(l.thigh)+Math.sin(l.thigh+l.knee));
-  assert.ok(Math.abs(y-l.y)<1e-6&&Math.abs(z-l.z)<1e-6);
-  assert.ok(l.y>=.087&&l.y<.227&&l.knee>0&&l.knee<1.37);
-  const t=(phase+(l.side===1?.5:0))%1;
-  if(t<=.54)assert.ok(Math.abs(z+1.12*t-.3024)<1e-6)
+import {gait} from './web/paso.mjs';
+let planted=0,steps=0;
+for(const hz of [24,30,60,90,120,144])for(const direction of ['up','left','right','down','reverse']){
+ const cycle=gait(),eye={x:0,z:0,pitch:-.13,yaw:0};
+ const tour={camera:eye,follow:()=>true,move(f,s){eye.x+=f;eye.z+=s},look(){}};
+ const ctrl=steering(tour,false,()=>.79);
+ let prev=cycle.step(eye,0);
+ assert.ok(!prev.active);eye.facing=prev.heading;
+ ctrl.press(direction==='reverse'?'up':direction);
+ const landed=[];
+ for(let i=1;i<=hz*4;i++){
+  if(direction==='reverse'&&i===hz){ctrl.release('up');ctrl.press('down')}
+  if(i===hz*2.5)ctrl.release(direction==='reverse'?'down':direction);
+  ctrl.advance(1/hz);
+  const p=cycle.step(eye,i*1000/hz);eye.facing=p.heading;
+  assert.ok(p.legs.some(l=>l.contact));
+  const [a,b]=p.legs;
+  assert.ok(Math.hypot(a.worldX-b.worldX,a.worldZ-b.worldZ)>=.132-1e-6);
+  assert.ok(p.rise>.85&&p.rise<.92);
+  assert.ok(Math.abs(prev.heading-p.heading)<=5.86/hz);
+  for(const [j,l] of p.legs.entries()){
+   const down=.415*(Math.cos(l.thigh)+Math.cos(l.thigh+l.knee));
+   assert.ok(Math.abs(p.rise-down*Math.cos(l.bank)-l.y)<1e-6);
+   assert.ok(Math.abs(down*Math.sin(l.bank)-l.dx)<1e-6);
+   assert.ok(Math.abs(-.415*(Math.sin(l.thigh)+Math.sin(l.thigh+l.knee))-l.z)<1e-6);
+   assert.ok(l.y>=.087-1e-7&&l.y<.227&&l.knee>0&&l.knee<1.6);
+   const last=prev.legs[j];
+   if(l.contact&&last.contact){
+    assert.ok(Math.hypot(last.worldX-l.worldX,last.worldZ-l.worldZ)<1e-8);
+    assert.equal(l.soleYaw,last.soleYaw);planted++
+   }else if(l.contact){steps++;landed.push(j)}
+  }
+  prev=p
  }
-}
-for(const hz of [24,30,60,90,120,144]){
- const cycle=gait(),eye={x:0,z:0,pitch:0,yaw:0};
- let pose=cycle.step(eye,0);
- assert.equal(pose.active,false);
- for(let i=1;i<=hz;i++){
-  eye.x=1.12*i/hz;pose=cycle.step(eye,i*1000/hz)
+ assert.ok(landed.length>=4&&landed.includes(0)&&landed.includes(1));
+ assert.ok(!prev.active);
+ for(let i=1;i<=hz*2;i++){
+  eye.yaw=i*Math.PI/hz;
+  const p=cycle.step(eye,4000+i*1000/hz);
+  assert.equal(p.heading,prev.heading);
+  for(const [j,l] of p.legs.entries()){
+   assert.ok(l.contact);assert.equal(l.worldX,prev.legs[j].worldX);assert.equal(l.worldZ,prev.legs[j].worldZ)
+  }
  }
- assert.ok(pose.active&&Math.abs(pose.legs[0].z-.3024)<1e-5);
- for(let i=1;i<=hz;i++)pose=cycle.step(eye,1000+i*1000/hz);
- assert.ok(!pose.active);
- eye.x-=3;assert.ok(!cycle.step(eye,2060).active);
- eye.yaw=.125;assert.ok(cycle.step(eye,2100).active);
- assert.ok(!cycle.step(eye,2120,true).active)
+ eye.x+=3;assert.ok(!cycle.step(eye,6100).active);
+ eye.yaw=.125;assert.ok(!cycle.step(eye,6200,true).active)
 }
+const isolated=pacing();
+isolated.resume(1000);isolated.sample(67);
+assert.equal(isolated.tier,2);
+for(let i=0;i<5;i++)isolated.sample(16);
+assert.equal(isolated.tier,2);
+isolated.sample(53);isolated.sample(54);assert.equal(isolated.tier,1);
+const lock=pacing();
+lock.probe(140,false);lock.resume(1000);
+for(let i=0;i<100;i++)lock.sample(16);
+lock.idle();assert.equal(lock.tier,0);
+lock.settle(2800);lock.idle();assert.equal(lock.tier,1);
 const pressure=pacing();pressure.probe(170,false);
 for(let i=0;i<5;i++)pressure.sample(63);
 assert.ok(pressure.slow&&pressure.stillPixels<500000);
 for(let i=0;i<46;i++)pressure.sample(16);
 assert.ok(!pressure.slow&&pressure.tier===1);
-console.log('Apoyo, recuperación, giro y cambios de velocidad comprobados con 1000 fases de marcha.');
+console.log(`Marcha y órbita en seis frecuencias, ${steps} pasos y ${planted} apoyos consecutivos sin deslizamiento.`);
 
 import {stepClock} from './web/movimiento.mjs';
 const reloj=stepClock();

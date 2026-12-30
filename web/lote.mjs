@@ -144,5 +144,63 @@ export function joinWalk(building,ranges,props,u){
   blocks.push({room:p.wrap.userData.room,start,count:index.length-start})
  }
  joined.setIndex(index);
+ bakeDaylight(joined,u);
  return {joined,blocks,dispose(){joined.dispose();map.dispose()}}
+}
+
+// La distribución, las ventanas y los muebles son fijos durante la visita.
+// Empaquetar la luz de día y las UV al preparar el lote, una vez por vivienda.
+// Las paredes reciben un muestreo continuo para evitar franjas entre tabiques.
+function bakeDaylight(joined,u){
+ const a=joined.attributes,p=a.position.array,n=a.normal.array,k=a.finish.array;
+ const base=a.tone.array,uv=a.uv.array,count=a.position.count;
+ const coat=new Float32Array(count*4),atlas=new Float32Array(count*4);
+ const {x,z:W,y:Z,w:D}=u.lot.value,H=u.height.value;
+ const {data:field,width:w,height:h}=u.irradiance.value.image;
+ const sources=u.sources.value.image.data;
+ const floorReady=u.surfaceReady.value;
+ for(let i=0;i<count;i++){
+  const m=3*i,o=4*i,j=i*2;
+  const nx=n[m],ny=n[m+1],nz=n[m+2],y=p[m+1],kind=k[j];
+  const floor=y<.006&&ny>.95;
+  const scale=floor&&floorReady?kind===4?1.52:1.18:1;
+  atlas[o]=uv[j]*scale;atlas[o+1]=uv[j+1]*scale;
+  atlas[o+2]=kind%3;atlas[o+3]=Math.floor(kind/3);
+  if(kind===6){
+   coat[o]=1.17;coat[o+1]=1.16;coat[o+2]=1.147;
+   continue
+  }
+  let light=.874-.095*nx+.13*ny+.06*nz+.02*Math.max(ny,0);
+  let red=base[o],green=base[o+1],blue=base[o+2],warm=0;
+  if(floor){
+   if(floorReady){
+    if(kind===4)red=green=blue=1.1;
+    else{red=1.06;green=1.08;blue=1.12}
+   }
+   coat[o+3]=1
+  }else if(k[j+1]<0){
+   // Codificar la cota para oscurecer con suavidad las uniones con suelo y techo.
+   coat[o+3]=-1-y/H;
+   const col=Math.max(0,Math.min(w-1,Math.floor(w*(p[m]+nx*.16-x)/W)));
+   const row=Math.max(0,Math.min(h-1,Math.floor(h*(p[m+2]+nz*.16-Z)/D)));
+   const at=4*(row*w+col);
+   const energy=field[at+1]?field[at]/255:.35;
+   light=(.944-nx*.043+nz*.028)*(.892+.213*energy);
+   warm=.018+.02*(1-y/H)
+  }else{
+   const a=Math.max(0,Math.min(w-1,Math.floor(w*(p[m]+nx*.068-x)/W)));
+   const b=Math.max(0,Math.min(h-1,Math.floor(h*(p[m+2]+nz*.068-Z)/D)));
+   const at=4*(b*w+a),day=field[at]/255;
+   const lateral=nx*(sources[at]/127.5-1)+nz*(sources[at+1]/127.5-1);
+   const key=Math.max(0,.35*ny+lateral);
+   light*=.861+.247*day+.143*key*day;
+   if(kind===3)light*=.92+.135*Math.max(ny,0)+.06*Math.abs(nx);
+   if(ny<-.95)light=.86+.105*day;
+   if(y<.19)light*=.81+Math.max(0,y);
+   warm=.036*Math.max(0,-ny)
+  }
+  coat[o]=red*light*(1+warm);coat[o+1]=green*light;coat[o+2]=blue*light*(1-warm)
+ }
+ joined.setAttribute('daylight',new T.BufferAttribute(coat,4));
+ joined.setAttribute('layoutUV',new T.BufferAttribute(atlas,4))
 }

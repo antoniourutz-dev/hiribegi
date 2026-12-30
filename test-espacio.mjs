@@ -119,3 +119,54 @@ console.log('Seguimiento en 360°, puerta abierta y cerrada, columnas y colocaci
  visible.dispose();wall.dispose()
 }
 console.log('Caras visibles del muro oblicuo comprobadas desde 80 ángulos.');
+
+// El brazo se acorta de inmediato ante una pared. El encuadre cambia
+// progresivamente y termina de asentarse sin dejar un bucle activo.
+{
+ const state=layoutState(g);
+ state.camera=1;
+ let wall=3;
+ const follow={camera:{x:1,z:2,y:1.55,yaw:0,pitch:-.11},boom:(_,r)=>Math.min(wall,r)};
+ const frame=t=>cameraPose(follow,state,p,g,[],.49,t);
+ const before=frame(0);
+ wall=.4;
+ const next=frame(16);
+ assert.equal(next.reach,.4);
+ assert.ok(next.extending&&next.y>before.y&&next.y-before.y<.075);
+ let pose;
+ for(let t=32;t<920;t+=16)pose=frame(t);
+ assert.ok(!pose.extending&&pose.y>next.y);
+ wall=3;
+ pose=frame(928);
+ assert.ok(pose.extending&&pose.reach<.6);
+ for(let t=944;t<2600;t+=16)pose=frame(t);
+ assert.ok(!pose.extending&&Math.abs(pose.reach-before.reach)<.001);
+ assert.ok(Math.abs(pose.y-before.y)<.001);
+ console.log('La cámara respeta la distancia a la pared y recupera altura y encuadre sin saltos.');
+}
+
+// Validar las transformaciones del esqueleto, además del objetivo de pisada.
+// La rotación de la cadera y el giro del tobillo se acumulan en la cadena.
+import {gait} from './web/paso.mjs';
+import {tailor} from './web/humano.mjs';
+{
+ const {mesh,animate,dispose}=tailor(T);
+ const e={x:2,z:5,pitch:-.13,yaw:-Math.PI/2},cycle=gait();
+ let err=0;const state={room:0,time:0,rooms:[{}]};
+ for(let i=0;i<580;i++){
+  if(i>10&&i<500){e.yaw+=.012;e.x+=.019*Math.cos(e.yaw);e.z+=.019*Math.sin(e.yaw)}
+  const p=cycle.step(e,i*1000/60);
+  animate(e,p,i%2===0,state);mesh.updateMatrixWorld(true);
+  for(let k=0;k<2;k++){
+   const l=p.legs[k],f=mesh.skeleton.getBoneByName(k?'pieB':'pieA');
+   const v=new T.Vector3(0,-.087,l.pitch>=0?.161:-.057).applyMatrix4(f.matrixWorld);
+   const pivot=l.pitch>=0?.161:-.057;
+   if(l.contact){
+    err=Math.max(err,Math.abs(v.y),Math.abs(v.x-l.worldX-pivot*Math.sin(l.soleYaw)),Math.abs(v.z-l.worldZ-pivot*Math.cos(l.soleYaw)))
+   }
+  }
+ }
+ console.log('Pivotes de talón y puntera verificados en la malla articulada durante 580 fotogramas.');
+ assert.ok(err<1e-6);
+ dispose();
+}

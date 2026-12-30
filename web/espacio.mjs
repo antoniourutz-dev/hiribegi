@@ -92,7 +92,7 @@ export function bakeField(g){
  for(let i=0;i<N;i++)raw[4*i]=Math.round(255*Math.sqrt(a[i]));
  return {w,h,raw,aerial}
 }
-export function cameraPose(tour,state,p,g,items,aspect){
+export function cameraPose(tour,state,p,g,items,aspect,now=performance.now()){
  const eye=tour.camera,{x,z,y,yaw,pitch}=eye,c=Math.cos(yaw),s=Math.sin(yaw);
  const fov=clamp(2*Math.atan(.94/aspect)*180/Math.PI,60,88);
  if(state.camera!==1)state.follow=null;
@@ -109,11 +109,12 @@ export function cameraPose(tour,state,p,g,items,aspect){
  }
  // Cámara de seguimiento con una sonda entre la espalda y el objetivo.
  const wish=clamp(2.36-pitch*.6,1.53,2.64);
- const available=tour.boom(yaw,wish),now=performance.now();
+ const available=tour.boom(yaw,wish);
  let reach=available;
  if(state.follow){
   const dt=clamp(now-state.follow.at,1,80);
-  const ahead=clamp((yaw-state.follow.yaw)*125/dt,-.36,.36);
+  const yawStep=yaw-state.follow.yaw;
+  const ahead=clamp(Math.atan2(Math.sin(yawStep),Math.cos(yawStep))*125/dt,-.36,.36);
   // Mirar también hacia la próxima posición al cruzar el hueco de lado.
   // El límite de la posición actual prevalece incluso al retroceder.
   const dx=x-state.follow.x,dz=z-state.follow.z;
@@ -127,16 +128,24 @@ export function cameraPose(tour,state,p,g,items,aspect){
   if(reach>state.follow.reach)
    reach=state.follow.reach+Math.min(dt*.0048,(reach-state.follow.reach)*(1-Math.exp(-dt/96)))
  }
- const extending=available-reach>.006;
- if(!extending)reach=available;
- state.follow={at:now,reach,yaw,x,z};
+ const restoring=available-reach>.006;
+ if(!restoring)reach=available;
  // En un pasillo el objetivo se eleva sobre el hombro y sigue mirando al frente.
- const near=clamp((1.66-reach)/1.44,0,1),blend=near*near*(3-2*near);
- const lift=clamp(1.81+.245*blend-pitch*.4,1.42+.5*blend,p.h-.12);
- const look=clamp((1.01-lift)/2.37+.73*pitch,-1.34,.48);
+ const near=clamp((1.66-reach)/1.44,0,1),target=near*near*(3-2*near);
+ // La sonda evita atravesar el tabique de inmediato. Altura y focal pueden
+ // cambiar más despacio, sin cabeceo brusco al pasar el marco de una puerta.
+ let blend=target,extending=restoring;
+ if(state.follow){
+  const dt=clamp(now-state.follow.at,1,100);
+  const lag=(state.follow.blend-target)*Math.exp(-dt/75);
+  if(Math.abs(lag)>.002){blend+=lag;extending=true}
+ }
+ state.follow={at:now,reach,yaw,x,z,blend};
+ const lift=clamp(1.735+.32*blend-pitch*.4,1.42+.5*blend,p.h-.12);
+ const look=clamp((1.028-lift)/2.37+.73*pitch,-1.34,.48);
  const aim=look*(1-blend)+(-.26+.89*pitch)*blend;
  return {x:x-c*reach,y:lift,z:z-s*reach,aim:[x+c,lift+aim*(1+reach),z+s],
-  fov:clamp(fov+4+blend*9,64,95),shoulder:clamp(.10*aspect,.04,.16),body:true,reach,extending}
+  fov:clamp(fov+1+blend*12,61,95),shoulder:clamp(.10*aspect,.04,.16),body:true,reach,extending}
 }
 export function lineOfSight(g,eye,dir){
  let best=Infinity,hit=null;

@@ -70,7 +70,7 @@ const ink=`
  .stick i{width:42%;height:42%;border-radius:50%;background:#fffaf0ea;box-shadow:0 3px 8px #081e2838;pointer-events:none}
  .stick[hidden],.menu:not([hidden])~.stick,.back[hidden]{display:none}
  .stick.on{background:#123d38a8}
- .stick.on i{background:#b3efd6}
+ .stick.on i{background:#b3efd6;will-change:transform}
  .speed button{flex:1}
  .back{pointer-events:auto;position:absolute;right:14px;top:14px;color:#fff;background:#12343196;border:1px solid #fff5}
  :host(.clean) .toolbar,:host(.clean) .compare,:host(.clean) output{display:none}
@@ -279,7 +279,7 @@ export function controls(canvas,g,state,options){
    const names=key==='paint'?paints:key==='fabric'?fabrics:finishes;
    r[key]=choice?Number(choice):(r[key]+1)%names.length;
    note=({paint:'Paredes',floor:'Suelo',fabric:'Tapicería'})[key]+' · '+names[r[key]]
-  }else if(action.startsWith('cam')){state.camera=Number(action.slice(3));note=cameras[state.camera];close()}
+  }else if(action.startsWith('cam')){state.camera=Number(action.slice(3));note=state.camera===1?'Arrastra para mirar alrededor. Al caminar, el personaje se orienta hacia donde vas.':cameras[state.camera];close()}
   else if(action.startsWith('time')){
    state.time=Number(action.slice(4));for(const q of state.rooms)q.light=state.time===2;
    note=moments[state.time]

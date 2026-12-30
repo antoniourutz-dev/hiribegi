@@ -10,7 +10,7 @@ const levels=[
 export function pacing(){
  let level=2,cost=0,good=0,load=0,slow=false;
  const frames=new Float32Array(120);
- let pos=0,n=0,profile=-1,rest=0,bursts=0;
+ let pos=0,n=0,profile=-1,rest=0,bursts=0,lock=false,promotion=false,relax=false;
  return {
   get tier(){return level},
   get slow(){return slow},
@@ -21,12 +21,21 @@ export function pacing(){
    const base=slow?840:level===0?620:level===1?340:110;
    return base+Math.min(460,bursts*(level<2?230:110))
   },
-  settle(now){rest=now},
+  // No mezclar una subida de resolución con un giro o un cruce de puerta.
+  // Los descensos de emergencia sí están permitidos si se satura la GPU.
+  settle(now){rest=now;lock=false},
+  idle(){
+   if(!lock){
+    if(promotion){level=Math.min(4,level+1);good=cost=load=0}
+    if(relax||promotion)slow=false;
+    promotion=relax=false
+   }
+  },
   resume(now){
    if(rest)bursts=now-rest<1550?Math.min(2,bursts+1):0;
-   rest=0
+   rest=0;lock=true
   },
-  resetBurst(){rest=bursts=0},
+  resetBurst(){rest=bursts=0;lock=promotion=relax=false},
   get stillPixels(){return slow?420000:[680000,1024000,1510000,1970000,1970000][level]},
   // El modo manual fija el sombreado. Los píxeles se siguen adaptando si hay presión.
   quality(mode=0){return mode===2?4:mode===1?0:level},
@@ -37,7 +46,7 @@ export function pacing(){
   },
   probe(elapsed,ready){
    // La primera perspectiva se dibuja antes de recibir gestos.
-   if(!ready||elapsed>92){level=0;good=cost=0}
+   if(!ready||elapsed>92){level=0;good=cost=0;promotion=relax=false}
   },
   // Solo intervalos con desplazamiento, en memoria y sin telemetría.
   report(id){
@@ -52,14 +61,17 @@ export function pacing(){
    frames[pos]=dt;pos=(pos+1)%frames.length;n=Math.min(frames.length,n+1);
    if(level===0){
     load=Math.min(8,Math.max(0,load+(dt>42?2:dt<24?-1:0)));
-    if(load>=6)slow=true;
-    if(!load&&good>=20)slow=false
+    if(load>=6){slow=true;relax=false}
+    if(!load&&good>=20){if(lock)relax=true;else slow=false}
    }
-   cost=Math.max(0,cost+(dt>55?4:dt>29?2:-1));
+   // Un único cuadro tardío (teclado, compositor o recolector) no desencadena
+   // una segunda pausa por reasignación. Se actúa ante saturación o bloqueo.
+   cost=Math.max(0,cost+(dt>=96?4:dt>55?3:dt>29?2:-1));
    good=dt<21?good+1:Math.max(0,good-(dt>35?6:2));
    if(cost>=4){
-    level=Math.max(0,level-(dt>62?2:1));good=cost=0
+    level=Math.max(0,level-(dt>62?2:1));good=cost=0;promotion=relax=false
    }else if(good>=(level<2?36:90)){
+    if(lock){promotion=true;return}
     level=Math.min(level+1,levels.length-1);cost=good=load=0;slow=false
    }
   },

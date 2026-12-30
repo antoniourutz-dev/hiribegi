@@ -127,5 +127,16 @@ export function visibility(T,g,H,geo,ranges,split){
   }
   return motion
  }
- return {...view,update(cam,closed){eye.copy(cam.position);view.update(cam,closed)},select,dispose(){pool.forEach(m=>m.dispose())}}
+ // Reservar los otros índices fuera del primer gesto. El pase de un píxel
+ // inicializa sus buffers en el controlador sin enviar la escena completa.
+ function prime(upload){
+  if(!motion)return;
+  const active=cursor;
+  for(let i=1;i<3;i++){
+   const geo=next();geo.setDrawRange(0,Math.min(3,motion.drawRange.count));
+   if(geo.drawRange.count){geo.index.array.set(motion.index.array.subarray(0,3));upload(geo)}
+  }
+  cursor=active
+ }
+ return {...view,update(cam,closed){eye.copy(cam.position);view.update(cam,closed)},select,prime,dispose(){pool.forEach(m=>m.dispose())}}
 }

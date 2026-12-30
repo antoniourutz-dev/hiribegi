@@ -22,6 +22,9 @@ export function makeView(canvas,effects=null,book=null){
  const cycle=gait(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let animating=false;
  const budget=pacing(),gpu=queue(gl);
+ // Las medidas no cambian con el movimiento del dedo. El observador las
+ // invalida al girar el dispositivo o redimensionar el panel.
+ let screenW=0,screenH=0,radians=.005;
  let lastPresent=0,lastX,lastZ,lastYaw,lastPitch,lastSize='',presented=false;
  let interior,driver,delay=0,idle=0,dirty=0,destroyed=false;
  let passes=null,capture=false,moving=false,mode=null,hud=null,preview=false,refine=0,probe=0;
@@ -208,7 +211,12 @@ export function makeView(canvas,effects=null,book=null){
   tick(magicStart)
  }
  function draw(k=last,defer=false){
-  last=k;const W=canvas.clientWidth,H=canvas.clientHeight;if(!W||!H)return;
+  last=k;
+  if(!moving||!screenW||!screenH){
+   screenW=canvas.clientWidth;screenH=canvas.clientHeight;
+   radians=clamp(2.42/Math.min(screenW,screenH),.0042,.0072)
+  }
+  const W=screenW,H=screenH;if(!W||!H)return;
   lastSize=W+'x'+H;
   // Los pases diferidos mantienen la última imagen visible, pero se preparan
   // a la resolución final de reposo.
@@ -229,7 +237,10 @@ export function makeView(canvas,effects=null,book=null){
    const eye=tour.camera;
    const room=tour.room();hud?.update(room);onMove?.(room,eye);
    const pose=cameraPose(tour,mode,p,g,items,W/H);
-   if(pose.body)pose.step=cycle.step(eye,performance.now(),reduced,!moving);
+   if(pose.body){
+    pose.step=cycle.step(eye,performance.now(),reduced);
+    eye.facing=pose.step.heading
+   }else{cycle.reset();eye.facing=null}
    animating=!!pose.step?.active||!!pose.extending;
    if(!renderer){
     const dx=pose.aim[0]-pose.x,dz=pose.aim[2]-pose.z;
@@ -272,6 +283,7 @@ export function makeView(canvas,effects=null,book=null){
   // No empezar un pase costoso mientras el dedo aún esté sobre la vista.
   if(down||document.hidden){refine=setTimeout(refineWhenReady,100);return}
   if(!gpu.ready()){refine=setTimeout(refineWhenReady,16);return}
+  if(!passes)budget.idle();
   if(mode.camera===3||budget.tier>=3){cancelRefine();draw();return}
   if(!passes)passes=draw(last,true);
   else{passes.shift()();gpu.submitted()}
@@ -279,6 +291,7 @@ export function makeView(canvas,effects=null,book=null){
   else cancelRefine()
  }
  function firstLook(){
+  cycle.reset();
   cancelRefine();lastPresent=0;budget.pause();budget.resetBurst();
   preview=!!renderer&&mode.hd;
   if(preview){
@@ -367,19 +380,24 @@ export function makeView(canvas,effects=null,book=null){
    const ready=gpu.ready(moving&&presented);
    if(!ready&&!moving)budget.probe(0,false);
    return ready
-  },()=>{budget.resume(performance.now());cancelRefine()});
+  },()=>{
+   // Los 240 ms de cortesía tras soltar el mando no son tiempo de GPU.
+   // Cada gesto empieza su propia muestra aunque todavía no se haya refinado.
+   lastPresent=0;budget.resume(performance.now());cancelRefine()
+  });
   if(renderer&&(enabled||group.children.length))draw();else build(p,g,items)
  }
  canvas.onpointerdown=e=>{if(down)return;down=e;canvas.setPointerCapture(e.pointerId)};
  canvas.onlostpointercapture=e=>{if(down?.pointerId===e.pointerId)down=null};
  canvas.onpointermove=e=>{if(!down||down.pointerId!==e.pointerId)return;
-  if(tour){if(mode.camera===3)return;const k=e.pointerType==='touch'?clamp(2.42/Math.min(canvas.clientWidth,canvas.clientHeight),.0042,.0072):.0038;driver.drag((e.clientX-down.clientX)*k,(down.clientY-e.clientY)*k*.84);down=e;return}
+  if(tour){if(mode.camera===3)return;const k=e.pointerType==='touch'?radians:.0038;driver.drag((e.clientX-down.clientX)*k,(down.clientY-e.clientY)*k*.84);down=e;return}
   ax-=(e.clientX-down.clientX)*.009;tilt=clamp(tilt+(e.clientY-down.clientY)*.008,.12,1.55);down=e;schedule()};
  canvas.onwheel=e=>{e.preventDefault();if(tour){driver.scroll(clamp(-e.deltaY*(e.deltaMode?.04:.002),-.26,.26));return}scale(e.deltaY>0?.88:1/.88)};
  const visibility=()=>{if(document.hidden)stop()};
  document.addEventListener('visibilitychange',visibility);
  const observer=new ResizeObserver(()=>{
   if(!destroyed&&lastSize!==canvas.clientWidth+'x'+canvas.clientHeight){
+   screenW=screenH=0;
    if(passes)passes=null;
    draw()
   }

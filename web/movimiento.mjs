@@ -6,7 +6,18 @@ export function steering(tour,reduced=false,pace=()=>1){
  function advance(dt){
   dt=Math.max(.001,Math.min(dt,.064));
   const f=axis('up','down')-jy,s=axis('right','left')+jx,turn=axis('turnR','turnL');
-  const speed=1.48*pace()/Math.max(1,Math.hypot(f,s));
+  let speed=1.48*pace()/Math.max(1,Math.hypot(f,s));
+  const eye=tour.camera;
+  if(eye){
+   eye.intent=null;
+   // Reducir el avance durante un cambio de sentido, hasta apoyar el pie
+   // del giro. La cámara sigue siendo libre con el mando en el centro.
+   if(!reduced&&(f||s)&&tour.follow?.()&&Number.isFinite(eye.facing)){
+    eye.intent=Math.PI/2-eye.yaw-Math.atan2(s,f);
+    const facing=Math.max(0,Math.cos(eye.intent-eye.facing));
+    speed*=.065+.935*facing*facing
+   }
+  }
   const smooth=time=>reduced?1:1-Math.exp(-dt/time);
   const a=(f||s)?.078:.045,b=turn?.073:.049;
   const linear=smooth(a),angular=smooth(b),z=smooth(.084);
@@ -28,6 +39,7 @@ export function steering(tour,reduced=false,pace=()=>1){
   get coasting(){return !keys.size&&!jx&&!jy&&Math.hypot(dx,dy)<.12&&Math.abs(wheel)<.025},
   // No continuar una inercia ya caducada al salir de una espera gráfica.
   finish(){
+   if(tour.camera)tour.camera.intent=null;
    if(dx||dy)tour.look(dx,dy);
    dx=dy=wheel=vx=vz=w=0
   },
@@ -38,7 +50,7 @@ export function steering(tour,reduced=false,pace=()=>1){
   },
   drag(x,y){dx+=x;dy+=y},
   scroll(n){wheel=Math.max(-.55,Math.min(.55,wheel+n))},
-  stop(){keys.clear();vx=vz=w=dx=dy=wheel=jx=jy=0}
+  stop(){if(tour.camera)tour.camera.intent=null;keys.clear();vx=vz=w=dx=dy=wheel=jx=jy=0}
  }
 }
 export const directions={w:'up',s:'down',a:'left',d:'right',arrowup:'up',arrowdown:'down',arrowleft:'turnL',arrowright:'turnR'};

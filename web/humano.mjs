@@ -1,15 +1,14 @@
-import * as T from './three.module.min.js';
-
 // Patrón propio. Secciones en mm, en la postura de enlace. Cada anillo admite
 // pliegues y mezcla de dos articulaciones. Toda la ropa comparte una malla.
-export function tailor(){
+export function tailor(T){
  const positions=[],uv=[],indices=[],light=[],colors=[],joints=[],weights=[],bones=[],c=new T.Color();
  function bone(parent,x,y,z=0){
   const b=new T.Bone();b.position.set(x,y,z);b.slot=bones.length;bones.push(b);parent?.add(b);return b
  }
  const root=bone(null,0,.917),chest=bone(root,0,.112),head=bone(chest,0,.456);
+ const stubble=new T.Color('#503a2e');
  const denim='#303f51',welt='#39485a',thread='#956f52',skin='#c68663',hand='#d0916a';
- const linen='#597668',cuff='#a1aca0',edge='#354b43',hair='#483528',leather='#eee9dd';
+ const linen='#567784',cuff='#aabec3',edge='#344f5c',hair='#523628',leather='#eee9dd';
  function cut(b,color,rows,n=12,x=0,z=0,style,other){
   const base=positions.length/3;
   for(let j=0;j<rows.length;j++){
@@ -18,14 +17,28 @@ export function tailor(){
     const a=2*Math.PI*i/n,s=Math.sin(a),l=Math.cos(a);
     const v={x:x+shift+s*w,y:height,z:z+front+l*d,k};
     style?.(v,s,l,a,j);
-    if(b===head){v.y-=21;v.x*=1.075}
+    if(b===head){
+     // Sienes estrechas, nuca redondeada y flequillo inclinado.
+     const t=Math.max(0,Math.min(1,(v.y-1580)/164));
+     if(color===hair&&v.y>1619){
+      v.y-=13*t+14*t*Math.abs(s)+4*t*s;
+      v.x*=1-.055*t
+     }
+     v.y-=21;v.x*=1.057
+    }
     positions.push(v.x*.001,v.y*.001,v.z*.001);
     const cloth=color===linen||color===cuff||color===denim;
     // Atlas de tejido y cabello con coordenadas ligadas a la piel.
     if(color===hair)uv.push(.5+.21*s+.047*Math.sin(2*a+.017*v.y),.754+(v.y-1532)*.00099);
-    else if(cloth)uv.push((v.x+.52*v.z)/141,.02+v.y*.000466);
+    else if(cloth)uv.push((v.x+.37*v.z)/404,.02+v.y*.000451);
     else uv.push(.5,.71);
     c.set(color).multiplyScalar(v.k);
+    if(b===head&&color===skin&&n>=24){
+     // Degradado de barba y sombra bajo la ceja según la forma de la cara.
+     const beard=Math.min(1,Math.max(0,(1534+40*Math.abs(s)**2-height)/26));
+     const orbit=Math.exp(-((height-1605)**2/115+(Math.abs(v.x)-32)**2/370));
+     c.lerp(stubble,.89*beard).multiplyScalar(1-.38*orbit)
+    }
     colors.push(c.r,c.g,c.b);
     joints.push(b.slot,other?.slot||0,0,0);weights.push(1-mix,mix,0,0);
     if(j){
@@ -39,8 +52,12 @@ export function tailor(){
   const step=n>=64?8:n>=24?4:n>=12?3:n>=8?2:1;
   // Los botones y los dedos individuales se funden a distancia de paseo.
   const tiny=rows.length<=3&&rows[1][1]<=11;
-  const skip=tiny||n===7||n===6;
+  const skip=tiny&&b!==head||n===7||n===6;
   const rings=rows.map((row,j)=>j).filter(j=>!j||j===rows.length-1||n<12||j%2===1||rows[j][6]!==undefined);
+  // El casquete de piel queda bajo la coronilla. En el índice de paseo,
+  // su última sección podría atravesar el pelo al simplificar los mechones.
+  if(b===head&&color===skin&&n===32)while(rows[rings.at(-1)][0]>1660)rings.pop();
+  const cap=base+n*rings.at(-1);
   if(!skip)for(let i=0;i<n;i+=step){
    const next=i+step<n?i+step:0;
    for(let h=1;h<rings.length;h++){
@@ -48,7 +65,7 @@ export function tailor(){
     const a=base+j*n+i,r=base+j*n+next;
     light.push(a,r,a+gap,r,r+gap,a+gap)
    }
-   if(i&&next)light.push(base,base+next,base+i,top,top+i,top+next)
+   if(i&&next)light.push(base,base+next,base+i,cap,cap+i,cap+next)
   }
   for(let j=1;j<n-1;j++)indices.push(base,base+j+1,base+j,top,top+j,top+j+1)
  }
@@ -86,32 +103,38 @@ export function tailor(){
  cut(chest,edge,[[1439,88,84],[1450,85,79],[1484,72,72]],24,0,0,(v,s,l)=>{v.y-=Math.max(0,l)*38});
  cut(chest,linen,[[1430,101,93],[1433,103,94],[1440,101,91],[1481,77,76]],24,0,0,(v,s,l)=>{v.y-=Math.max(0,l)*38});
  // Mentón, arco de la mandíbula, pómulos y frente.
- cut(head,skin,[[1501,23,21,80],[1509,40,47,59],[1531,61,72,37],[1558,70,83,27],
-  [1588,77,91,23],[1612,77,94,19],[1632,75,97,16],[1660,75,98,12],
-  [1702,62,81,8],[1723,30,44]],26,0,0,(v,s,l,a,j)=>{if(j<4)v.y+=20*(1-l);v.k*=.88+.12*l});
+ cut(head,skin,[[1501,23,21,80],[1509,40,47,59],[1526,58,68,41],[1538,64,76,34],[1558,70,83,27],
+  [1584,77,91,23],[1602,76,92,18],[1615,77,95,20],[1632,75,97,16],[1660,75,98,12],
+  [1702,62,81,8],[1723,30,44]],32,0,0,(v,s,l,a,j)=>{
+   if(j<5)v.y+=22*(1-l);
+   if(j===5)v.z+=4*Math.sin(2*a)**2*Math.max(l,0);
+   v.k*=(.87+.13*l)*(j===4?.94:1)
+  });
  cut(head,'#c5845e',[[1569,13,9,112],[1576,12,16,115],[1582,11,16,115],[1611,7,9,110]],10);
- detail(head,'#935347',0,1546,111,19,3,3);
+ detail(head,'#995b4e',0,1546,111,19,3,3);
+ detail(head,'#bb755d',0,1542,111,16,2,3);
+ detail(head,'#654638',0,1554,109,24,5,4);
  // La nuca se acorta progresivamente hacia las sienes.
- const roots=(s,l)=>1565+50*(1+l)+10*s*s+4*Math.sin(9*s)+4*Math.cos(21*s);
+ const roots=(s,l)=>1552+51*(1+l)+8*s*s+3*Math.sin(9*s)+3*Math.cos(21*s)-8*s*l;
  const locks=(v,s,l,a,j)=>{
   const t=[0,.07,.29,.58,.77,.914,.984,1][j];
   v.y=roots(s,l)*(1-t)+(1753-8*s)*t;
   const r=1+Math.sin(29*a+5*t)*.012+Math.cos(13*a+7*t)*.014;
   const curl=Math.sin(a*7+t*4)+.6*Math.cos(a*11+t*5);
-  v.x=v.x*r*(.98+.11*t)-8*t*t+2*curl;v.z=v.z*r+t*curl*4;v.y+=t*curl*3.1;
+  v.x=v.x*r*(.987+.067*t)-8*t*t+2*curl;v.z=v.z*r+t*curl*4;v.y+=t*curl*3.1;
   if(j<3)v.k*=1.33-.124*j;
   v.k*=(.73+.22*curl);
   v.k*=(.73+.43*t)*(.95+.22*Math.sin(29*a+5*t)+.18*Math.cos(13*a+7*t))
  };
- cut(head,hair,[[0,75,97,15],[0,78,100,14],[0,83,104,10],[0,88,109,9],[0,89,107,13],[0,73,91,16],[0,45,56,17],[0,12,21,18]],96,0,0,locks);
+ cut(head,hair,[[0,75,97,15],[0,78,100,14],[0,83,104,10],[0,85,106,9],[0,80,103,13],[0,69,87,16],[0,42,55,17],[0,12,21,18]],96,0,0,locks);
  // Mechones peinados hacia un lado, nacidos sobre la curva de la coronilla.
  for(let i=0;i<33;i++){
   const a=i*2.39996,l=Math.cos(a),r=Math.sin(a);
   const rows=[.38,.55,.72,.86,.956].map((t,j)=>{
    const s=[.6,1,.96,.78,.08][j],spread=[.925,1,1,.84,.475][j];
    const phi=a+.48*t+.014*Math.sin(31*i);
-   return [roots(r,l)*(1-t)+(1758-8*r)*t+(j>2?2*Math.sin(i):0),11*s,10*s,
-    12+Math.cos(phi)*100*spread,Math.sin(phi)*84*spread-9*t*t,0,.81+.32*Math.sin(i*19)]
+   return [roots(r,l)*(1-t)+(1758-8*r)*t+(j>2?2*Math.sin(i):0),9*s,9*s,
+    12+Math.cos(phi)*100*spread,Math.sin(phi)*79*spread-9*t*t,0,.81+.32*Math.sin(i*19)]
   });
   cut(head,hair,rows,6)
  }
@@ -119,13 +142,23 @@ export function tailor(){
  for(const side of [-1,1]){
   const X=side*91,A=side*207;
   const hip=bone(root,.091*side,0),knee=bone(hip,0,-.415),ankle=bone(knee,0,-.415);
+  ankle.name=side<0?'pieA':'pieB';
   const arm=bone(chest,side*.194,.345),elbow=bone(arm,side*.03,-.294),wrist=bone(elbow,side*.027,-.267);
   limbs.push({hip,knee,ankle,arm,elbow,wrist});
   detail(head,skin,side*76,1580,16,13,32,18);
   detail(head,'#985f48',side*82,1581,18,8,21,11);
-  detail(head,'#f3d9bb',side*30,1601,108,14,4,3);
-  detail(head,hair,side*30,1601,111,5,5,2);
-  detail(head,hair,side*31,1616,107,21,4,5);
+  detail(head,'#764735',side*8,1571,124,4,2,4);
+  detail(head,'#ebc8aa',side*31,1601,103,14,4,5);
+  detail(head,'#382b25',side*30,1601,108,5,5,2);
+  detail(head,'#eee0d5',side*30-1.6,1603,110,1.3,1.4,1);
+  // Párpado y ceja se arquean sobre el pómulo.
+  for(const [color,y,z,w] of [[hair,1616,106,20],['#724034',1605,104,14]]){
+   const h=w===20?3.5:1.4;
+   cut(head,color,[[y-h,w*.87,3],[y,w,4],[y+h,w*.81,3]],12,side*32,z,
+    (v,s)=>{v.z-=s*side*w*.49;v.y+=2-s*s*4})
+  }
+  cut(head,hair,[[1562,4,5,46],[1593,8,16,39],[1622,9,23,37]],10,side*70);
+
   cut(hip,denim,[[113,56,58,0,side*6,1],[138,60,60,-4,side*5,1],
    [160,56,59,0,side*5,1,.75],[179,60,62,0,side*5,1],[211,53,59,-3,side*5,1],
    [310,57,71,-12,side*4,1],[389,58,65,-4,side*2,1],[427,60,66,0,0,.95,.8],
@@ -137,7 +170,8 @@ export function tailor(){
   detail(root,thread,X-side*23,949,-116,45,1.5,2);
   cut(ankle,'#434346',[[62,44,55],[131,43,48]],12,X);
   const shoe=(v,s,l)=>{v.x+=l*side*6;v.y+=Math.max(0,l-.58)*19};
-  cut(ankle,'#ad9d85',[[4,49,127,57],[12,53,131,57]],18,X,0,shoe);
+  cut(ankle,'#ad9d85',[[.5,46,109,52],[4,50,123,55],[12,53,131,57]],18,X,0,
+   (v,s,l,a,j)=>{if(j)shoe(v,s,l)});
   cut(ankle,leather,[[10,54,132,57],[32,54,132,57],[37,52,130,57,0,0,.7],[42,52,131,57],
    [60,51,124,53],[70,48,105,38],[91,47,78,12],[110,48,61,-4]],18,X,0,shoe);
   detail(ankle,'#906449',X,83,-61,32,23,7);
@@ -156,9 +190,9 @@ export function tailor(){
   cut(wrist,hand,[[705,16,30],[726,21,39],[754,24,44],[789,24,38],[821,24,31]],12,side*251);
   for(let j=0;j<4;j++){
    const end=[668,653,650,661][j];
-   cut(wrist,hand,[[end,5,6,9,-side*15],[end+11,8,9,5,-side*11],[707,10,10],[743,11,11]],7,side*251,j*20-30)
+   cut(wrist,hand,[[end+6,5,6,9,-side*34],[end+10,8,9,6,-side*24],[end+22,9,10,3,-side*14],[707,10,10,0,-side*3],[743,11,11]],7,side*251,j*20-30)
   }
-  detail(wrist,hand,side*240,747,43,15,41,17)
+  detail(wrist,hand,side*236,745,40,15,39,17)
  }
  const geometry=new T.BufferGeometry();
  for(const [key,array,size] of [['position',positions,3],['color',colors,3],['skinWeight',weights,4]])geometry.setAttribute(key,new T.Float32BufferAttribute(array,size));
@@ -171,8 +205,13 @@ export function tailor(){
   const x=i%128,y=i>>7;
   const cotton=238-13*((x+y)%3)-12*Math.sin(87*i)-9*Math.sin(x*92+y*.71);
   const strand=186+42*Math.sin(2*x+Math.sin(y*.19+x*.12)*3)+27*Math.cos(5*x+y*.66);
-  const a=Math.round(y>=96?strand:y>88?255:cotton);
-  data.set([a,a,a,255],i*4)
+  const a=Math.min(255,Math.round(y>=96?strand:y>88?255:cotton));
+  if(y>=59&&y<=88){
+   const check=((x>>4)+(y>>3))%2,warp=x%16<2||y%8===0;
+   const shade=(warp?.79:1)*(check?.925:1);
+   const accent=x%32===6?16:0;
+   data.set([Math.min(255,a*shade+accent),a*shade,a*shade,255],i*4)
+  }else data.set([a,a,a,255],i*4)
  }
  const fabric=new T.DataTexture(data,128,128);
  fabric.wrapS=fabric.wrapT=T.RepeatWrapping;
@@ -198,7 +237,12 @@ export function tailor(){
    void main(){
     mat4 skin=joints[int(skinIndex.x)]*skinWeight.x+joints[int(skinIndex.y)]*skinWeight.y;
     vec3 n=normalize(mat3(skin)*normal);
-    vec3 paint=light*color*(.57+.20*n.y+.54*max(0.,dot(n,vec3(-.46,.82,.345))));
+    vec3 key=vec3(-.46,.82,.345);
+    vec3 fill=vec3(.39,.425,.475)+vec3(.185,.15,.117)*(1.-n.y);
+    vec3 paint=light*color*(fill+.35*n.y+.53*max(0.,dot(n,key)));
+    vec3 eye=normalize(cameraPosition-(skin*vec4(position,1.)).xyz);
+    float rim=1.-abs(dot(eye,n));
+    paint+=.045*light*rim*rim*max(.0,n.y+.21);
     vPaint=sqrt(max(paint,vec3(.0)));vUV=uv;
     gl_Position=projectionMatrix*viewMatrix*skin*vec4(position,1.);
    }`,
@@ -208,6 +252,7 @@ export function tailor(){
    varying vec2 vUV;
    void main(){gl_FragColor=vec4(vPaint*sqrt(texture2D(pattern,vUV).rgb),1.);}`
  });
+ const ankleFrame=new T.Quaternion(),footFrame=new T.Euler();
  function animate(eye,p,fast,state){
   mesh.geometry=fast?simple:geometry;
   mesh.material=fast?quick:material;
@@ -226,9 +271,12 @@ export function tailor(){
    // Contrarrotación de la cadera para no desplazar el pie de apoyo.
    hip.position.set(l.side*.091*C,0,l.side*.091*S);
    hip.rotation.set(l.thigh,-p.hip,l.bank,'YZX');knee.rotation.x=l.knee;
-   ankle.rotation.set(l.ankle,l.toe,-l.bank);
-   arm.rotation.set(l.arm,-l.side*.05,l.side*.018-p.roll*.5);elbow.rotation.x=l.elbow;
-   wrist.rotation.set(l.wrist,l.side*.081,-l.side*.028);
+   // Orientar la suela en el mundo, compensando la rodilla y la inclinación lateral.
+   ankleFrame.copy(root.quaternion).multiply(hip.quaternion).multiply(knee.quaternion).invert();
+   ankle.quaternion.setFromEuler(footFrame.set(l.pitch,l.toe,0,'YXZ')).premultiply(ankleFrame);
+   arm.rotation.set(l.arm,-l.side*.105,l.side*(.008+.08*Math.abs(l.arm))-.54*p.roll);
+   elbow.rotation.set(l.elbow,l.side*.067,-l.side*.076);
+   wrist.rotation.set(l.wrist,l.side*.19,-l.side*.068);
    wrist.scale.y=fast?1.26:1
   })
  }

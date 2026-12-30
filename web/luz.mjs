@@ -175,6 +175,13 @@ export const pbrFragment=common+sunlightGLSL+ambientGLSL+'\n#define HAS_CONTACTS
   float wash=smoothstep(.15,.55,dz)*(1.-smoothstep(.62,1.3,dz));
   light+=vec3(1.,.60,.28)*pool*(1.55+wash*1.6);
   vec3 bounce=vec3(1.0,.90,.76)*(.105+.17*max(0.,-n.y))*(.28+field.r*.88+opts.r*.44)*(.35+.65*max(opts.r,sky().r))*(1.-.55*opts.g);
+  // El roble devuelve luz cálida a la base del muro. La piedra la devuelve neutra.
+  if(vGloss<0.){
+   float edgeLight=1.-smoothstep(.0,1.27,vPos.y);
+   vec3 floorTint=opts.b>.5&&opts.b<.83?vec3(.96,.97,1.):vec3(1.,.695,.39);
+   bounce+=floorTint*contact*light*(.155+.12*field.r)*edgeLight;
+   bounce+=vec3(.055,.067,.088)*light*field.r*(1.-opts.g)*smoothstep(.5,2.1,vPos.y);
+  }
   vec3 ambient=base*ao*(light*(.52+.11*n.y)+bounce);
   if(kind==3.||kind==8.){
    float nap=pow(1.-sat(dot(n,v)),3.);
@@ -197,7 +204,11 @@ export const pbrFragment=common+sunlightGLSL+ambientGLSL+'\n#define HAS_CONTACTS
   vec3 radiance=ambient+ao*(diffuse+lamp+env*f*(1.-rough*.62));
   if(kind==3.||kind==8.)radiance*=.96+.04*sat(noise*2.);
   vec3 c=pow(radiance*1.32/(vec3(1.)+radiance*.44),vec3(.462));
-  c=c*(1.055-.055*c);
+  // Hombro suave, sin recortar la veta cuando el sol entra por la ventana.
+  float peak=max(max(c.r,c.g),c.b);
+  float excess=max(0.,peak-.795);
+  c*=((peak-excess)+excess/(1.+excess*4.9))/max(.0001,peak);
+  c=c*(1.049-.049*c);
   gl_FragColor=vec4(recover(clamp(c,.0,1.)),1.);
  }`;
 // La navegación ligera conserva la posición del sol, el exterior y los acabados.
@@ -273,7 +284,47 @@ export const lightVertex=common+historyVertex+`
   vOffset=vec2(mod(k,3.),floor(k/3.));
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }`;
+// Camino de un solo lote en luz diurna. Las ventanas son las únicas UV
+// dependientes de la posición del observador.
+export const dayVertex=`
+ attribute vec4 daylight,layoutUV;
+ uniform vec4 lot;
+ varying vec2 vUV,vFloor;
+ flat varying vec2 vOffset;
+ varying vec3 vPaint;
+ varying float vSun;
+ void main(){
+  vSun=daylight.w;
+  vPaint=daylight.rgb;
+  vUV=layoutUV.xy;vOffset=layoutUV.zw;
+  vFloor=(position.xz-lot.xy)/lot.zw;
+  if(vOffset.x==0.&&vOffset.y==2.){
+   vec3 dir=cameraPosition-position;
+   vec3 through=vec3(dot(dir.xz,vec2(normal.z,-normal.x)),dir.y,dot(dir,normal));
+   vUV=clamp(vec2(.5,.48)+normalize(through).xy*.43+.08*(vUV-.5),.002,.998);
+  }
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+ }`;
 // Dos lecturas en el perfil más ligero. Las luces se interpolan desde los vértices.
+
+export const dayFragment=`
+ uniform sampler2D tiles,furnitureMap,lighting;
+ varying vec2 vUV,vFloor;
+ flat varying vec2 vOffset;
+ varying vec3 vPaint;
+ varying float vSun;
+ void main(){
+  vec3 c=vPaint;
+  if(vOffset.y>2.5)c*=textureLod(furnitureMap,vUV,0.).rgb;
+  else if(vOffset.x+vOffset.y>.5){
+   c*=textureLod(tiles,(vOffset+.007+fract(vUV)*.986)/3.,1.).rgb;
+   if(vSun>.5)c*=textureLod(lighting,vFloor,1.).rgb*1.17;
+  }else{
+   float edge=min(-1.-vSun,2.+vSun);
+   c*=vSun<-.5?.764+.186*smoothstep(.0,.13,edge):.94;
+  }
+  gl_FragColor=vec4(c,1.);
+ }`;
 export const economyFragment=`
  uniform sampler2D tiles,furnitureMap;
  uniform sampler2D lighting;

@@ -106,7 +106,7 @@ export function visitor(p,g,items,start=0,closed=new Set(),follow=()=>false){
   return nearest
  }
  go(start);
- return {camera,go,move,look,clear,boom,room:()=>g.rooms.findIndex(r=>inRoom(r,[camera.x,camera.z]))}
+ return {camera,go,move,look,clear,boom,follow,room:()=>g.rooms.findIndex(r=>inRoom(r,[camera.x,camera.z]))}
 }
 
 // Proyección con recorte del plano cercano para los navegadores sin WebGL 2.
@@ -171,10 +171,10 @@ export function softwareWalk(ctx,w,h,eye,boxes,floors,mode,person){
   for(const l of legs){
    const x=l.side*.091,leg=local(x+sway,rise);
    const knee=local(x+sway*.5,rise-.415*Math.cos(l.thigh),-.415*Math.sin(l.thigh));
-   const foot=local(x,l.y,l.z);
+   const foot=local(l.ax,l.y,l.z);
    stroke(leg,knee,.085,.062,'#293744');
    stroke(knee,foot,.062,.047,'#35424c');
-   stroke(foot,local(x,l.y-.019,l.z+.11),.053,.052,'#efebe4')
+   stroke(foot,local(l.ax+.11*Math.sin(l.toe),l.y-.019,l.z+.11*Math.cos(l.toe)),.053,.052,'#efebe4')
   }
   stroke(local(sway,rise+.155),local(0,rise+.403),.143,.161,'#698594');
   for(const l of legs){

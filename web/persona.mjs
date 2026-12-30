@@ -5,7 +5,7 @@ import {tailor} from './humano.mjs';
 export function occupant(scene){
  let figure,shadow,texture;
  function init(){
-  figure=tailor();scene.add(figure.mesh);
+  figure=tailor(T);scene.add(figure.mesh);
   const a=new Uint8Array(64*64*4);
   for(let i=0;i<4096;i++){
    const r=((i%64-31.5)**2+((i>>6)-31.5)**2)/1024;
@@ -28,7 +28,10 @@ export function occupant(scene){
    mat.scale.set(w,d,1);mat.updateMatrix();shadow.setMatrixAt(i,mat.matrix)
   }
   contact(0,0,0,.92,1.05);
-  p.legs.forEach(({side,y,z},i)=>contact(i+1,side*.098,z+.046,.31-(y-.087)*1.7,.58-(y-.087)*2));
+  p.legs.forEach(({ax,y,z,toe},i)=>{
+   mat.rotation.y=p.heading+toe;
+   contact(i+1,ax+.052*Math.sin(toe),z+.052*Math.cos(toe),Math.max(.07,.31-(y-.087)*1.7),.58-(y-.087)*2)
+  });
   shadow.instanceMatrix.needsUpdate=true
  }
  return {place,dispose(){
