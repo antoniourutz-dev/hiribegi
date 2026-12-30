@@ -290,7 +290,7 @@ export const dayVertex=`
  attribute vec4 daylight,layoutUV;
  uniform vec4 lot;
  varying vec2 vUV,vFloor;
- flat varying vec2 vOffset;
+ varying vec2 vOffset;
  varying vec3 vPaint;
  varying float vSun;
  void main(){
@@ -298,7 +298,7 @@ export const dayVertex=`
   vPaint=daylight.rgb;
   vUV=layoutUV.xy;vOffset=layoutUV.zw;
   vFloor=(position.xz-lot.xy)/lot.zw;
-  if(vOffset.x==0.&&vOffset.y==2.){
+  if(vSun<-.5){
    vec3 dir=cameraPosition-position;
    vec3 through=vec3(dot(dir.xz,vec2(normal.z,-normal.x)),dir.y,dot(dir,normal));
    vUV=clamp(vec2(.5,.48)+normalize(through).xy*.43+.08*(vUV-.5),.002,.998);
@@ -308,21 +308,15 @@ export const dayVertex=`
 // Dos lecturas en el perfil más ligero. Las luces se interpolan desde los vértices.
 
 export const dayFragment=`
- uniform sampler2D tiles,furnitureMap,lighting;
+ uniform sampler2D furnitureMap,lighting;
  varying vec2 vUV,vFloor;
- flat varying vec2 vOffset;
+ varying vec2 vOffset;
  varying vec3 vPaint;
  varying float vSun;
  void main(){
-  vec3 c=vPaint;
-  if(vOffset.y>2.5)c*=textureLod(furnitureMap,vUV,0.).rgb;
-  else if(vOffset.x+vOffset.y>.5){
-   c*=textureLod(tiles,(vOffset+.007+fract(vUV)*.986)/3.,1.).rgb;
-   if(vSun>.5)c*=textureLod(lighting,vFloor,1.).rgb*1.17;
-  }else{
-   float edge=min(-1.-vSun,2.+vSun);
-   c*=vSun<-.5?.764+.186*smoothstep(.0,.13,edge):.94;
-  }
+  vec2 st=vOffset+fract(vUV)*vec2(.12325,.2465);
+  vec3 c=vPaint*textureLod(furnitureMap,st,0.).rgb;
+  if(vSun>.5)c*=textureLod(lighting,vFloor,1.).rgb*1.17;
   gl_FragColor=vec4(c,1.);
  }`;
 export const economyFragment=`

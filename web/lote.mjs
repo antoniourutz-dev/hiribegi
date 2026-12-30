@@ -109,9 +109,19 @@ export function walkingProps(scene,group,u,indices){
 export function joinWalk(building,ranges,props,u){
  const {geometry,parts,maps}=props;
  const sheet=document.createElement('canvas');
- sheet.width=sheet.height=1024;
+ // El paseo ya usaba el mip de 256 px para cada superficie. Compartirlo
+ // con los muebles a 512 px elimina la selección de textura por fragmento.
+ sheet.width=2048;sheet.height=1024;
  const ctx=sheet.getContext('2d');
  for(let i=0;i<maps.length;i++)ctx.drawImage(maps[i].image,512*(i%2),512*(i>>1),512,512);
+ ctx.drawImage(u.tiles.value.image,1024,0,768,768);
+ // La primera celda guarda el oscurecimiento en las uniones con suelo y techo.
+ // El centro también sirve de muestra constante para acabados sin patrón.
+ for(let y=0;y<256;y++){
+  const t=Math.min(1,Math.min(y,255-y)/33);
+  const a=Math.round(255*(.764+.186*t*t*(3-2*t)));
+  ctx.fillStyle='rgb('+a+','+a+','+a+')';ctx.fillRect(1024,y,256,1)
+ }
  const map=new T.CanvasTexture(sheet);
  map.flipY=false;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
  u.furnitureMap.value=map;
@@ -135,7 +145,7 @@ export function joinWalk(building,ranges,props,u){
  for(let i=0;i<src.position.count;i++){
   const id=src.kind.getX(i),k=i+first;
   dst.position.copyAt(k,src.position,i);dst.normal.copyAt(k,src.normal,i);
-  dst.uv.setXY(k,(id%2+src.uv.getX(i))*.5,((id>>1)+src.uv.getY(i))*.5);
+  dst.uv.setXY(k,(id%2+src.uv.getX(i))*.25,((id>>1)+src.uv.getY(i))*.5);
   dst.tone.setXYZW(k,1,1,1,src.kind.getY(i));dst.finish.setXY(k,9,.5)
  }
  for(const p of parts){
@@ -165,9 +175,16 @@ function bakeDaylight(joined,u){
   const floor=y<.006&&ny>.95;
   const scale=floor&&floorReady?kind===4?1.52:1.18:1;
   atlas[o]=uv[j]*scale;atlas[o+1]=uv[j+1]*scale;
-  atlas[o+2]=kind%3;atlas[o+3]=Math.floor(kind/3);
+  if(kind===9){
+   atlas[o+2]=atlas[o];atlas[o+3]=atlas[o+1];atlas[o]=atlas[o+1]=0
+  }else{
+   atlas[o+2]=.5+(kind%3+.007)/8;atlas[o+3]=(Math.floor(kind/3)+.007)/4;
+   if(kind===0){
+    atlas[o]=.5;atlas[o+1]=k[j+1]<0?Math.max(.001,Math.min(.999,y/H)):.5
+   }
+  }
   if(kind===6){
-   coat[o]=1.17;coat[o+1]=1.16;coat[o+2]=1.147;
+   coat[o+3]=-1;coat[o]=1.17;coat[o+1]=1.16;coat[o+2]=1.147;
    continue
   }
   let light=.874-.095*nx+.13*ny+.06*nz+.02*Math.max(ny,0);
@@ -179,8 +196,6 @@ function bakeDaylight(joined,u){
    }
    coat[o+3]=1
   }else if(k[j+1]<0){
-   // Codificar la cota para oscurecer con suavidad las uniones con suelo y techo.
-   coat[o+3]=-1-y/H;
    const col=Math.max(0,Math.min(w-1,Math.floor(w*(p[m]+nx*.16-x)/W)));
    const row=Math.max(0,Math.min(h-1,Math.floor(h*(p[m+2]+nz*.16-Z)/D)));
    const at=4*(row*w+col);
