@@ -5,98 +5,11 @@ import {palettes} from './muebles.mjs';
 import {sofa} from './sofa.mjs';
 import {point,inside} from './trazo.mjs';
 
-// Una malla indexada para toda la vivienda. No hay un paso de sombras por fotograma.
-const vertex=`
- attribute vec4 tone;
- attribute vec2 finish;
- varying vec3 vTint,vPos,vN;
- varying vec2 vUV;
- varying float vKind,vGloss;
- void main(){
-  vPos=position;vN=normal;vTint=tone.rgb;vUV=uv;vKind=finish.x;vGloss=finish.y;
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
- }`;
-const fragment=`
- uniform sampler2D tiles;
- uniform sampler2D lighting;
- uniform vec4 lot;
- uniform float height;
+import {lightingKit,pbrVertex,pbrFragment,lightVertex,lightFragment} from './luz.mjs';
+import {equipment} from './equipamiento.mjs';
+import {occupant,panels} from './persona.mjs';
+import {lineOfSight,contains} from './espacio.mjs';
 
- varying vec3 vTint,vPos,vN;
- varying vec2 vUV;
- varying float vKind,vGloss;
- void main(){
-  vec3 n=normalize(vN);
-  vec3 viewDir=normalize(cameraPosition-vPos);
-  float tile=floor(vKind+.5);
-  vec2 offset=vec2(mod(tile,3.),floor(tile/3.));
-  vec2 uv=fract(vUV);
-  if(tile==6.)uv=clamp(vUV*.8+.1+vec2(-viewDir.x-viewDir.z,viewDir.y)*.061,.01,.99);
-  vec2 t=(offset+.007+uv*.986)/3.;
-  vec3 tex=textureGrad(tiles,t,dFdx(vUV)*.327,dFdy(vUV)*.327).rgb;
-  vec3 film=tex*vTint;
-  vec3 light=texture2D(lighting,(vPos.xz-lot.xy)/lot.zw).rgb;
-  float floorMask=1.-smoothstep(.007,.145,vPos.y);
-  float up=max(0.,n.y);
-  float normLight=dot(n,normalize(vec3(-.53,.81,.39)));
-  float ambient=.839+normLight*.216+up*.06;
-  float edge=smoothstep(.0,.44,min(height-vPos.y,vPos.y));
-  ambient*=mix(.68,1.,max(edge,abs(n.y)));
-  float daylight=smoothstep(.44,1.,light.r);
-  vec3 bounce=mix(vec3(.885,.887,.92),vec3(1.17,1.12,1.038),daylight);
-  float head=smoothstep(height-.58,height-.03,vPos.y);
-  bounce=mix(bounce,vec3(1.04,1.024,.99),head);
-  ambient=mix(ambient,.932,head*max(0.,-n.y));
-  bounce=mix(bounce,light*1.24,floorMask*.96);
-  if(tile==3.)ambient*=.92+up*.11;
-  vec3 col=film*bounce*ambient;
-  {
-   vec3 halfV=normalize(viewDir+vec3(-.44,.81,.39));
-   float shine=pow(max(0.,dot(n,halfV)),21.)*.28+pow(1.-abs(clamp(dot(n,viewDir),-1.,1.)),3.)*.25;
-   col+=vec3(shine*vGloss);
-  }
-  col+=.062*vec3(1.,.945,.84)*max(0.,n.y)*daylight;
-  if(tile==6.)col=tex*1.08+vec3(.045,.055,.062);
-  if(vGloss>1.5)col=film*1.12;
-  float vignette=dot(viewDir,normalize(vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])));
-  col*=.83+.17*vignette;
-  gl_FragColor=vec4(clamp(col,0.,1.),1.);
- }`;
-// El sombreado reducido comparte la malla, las coordenadas y los mapas. No altera el proyecto.
-const motionVertex=`
- attribute vec4 tone;
- attribute vec2 finish;
- uniform vec4 lot;
- varying vec2 vUV,vOffset,vFloor;
- varying vec3 vPaint;
- varying float vSun;
- void main(){
-  float k=finish.x;
-  vUV=uv;vOffset=vec2(mod(k,3.),floor(k/3.));
-  if(k==6.){
-   vec3 dir=normalize(cameraPosition-position);
-   vUV=clamp(uv*.80+.1+vec2(-dir.x-dir.z,dir.y)*.061,.012,.988);
-  }
-  float lit=.85+dot(normal,vec3(-.106,.16,.08))+.051*max(normal.y,0.);
-  if(normal.y<-.95)lit=.92;
-  vPaint=tone.rgb*lit;
-  if(k==6.||finish.y>1.5)vPaint=tone.rgb*1.14;
-  vFloor=(position.xz-lot.xy)/lot.zw;
-  vSun=position.y<.03&&normal.y>.95?1.:0.;
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
- }`;
-const motionFragment=`
- uniform sampler2D tiles;
- uniform sampler2D lighting;
- varying vec2 vUV,vOffset,vFloor;
- varying vec3 vPaint;
- varying float vSun;
- void main(){
-  vec3 albedo=textureLod(tiles,(vOffset+.007+fract(vUV)*.986)/3.,1.).rgb;
-  vec3 sun=textureLod(lighting,vFloor,1.).rgb;
-  vec3 light=mix(vec3(.854,.858,.889)+.224*sun,sun*1.25,vSun);
-  gl_FragColor=vec4(albedo*vPaint*light,1.);
- }`;
 const plain=new T.BoxGeometry(),soft=new T.BoxGeometry(1,1,1,3,3,3);
 const cone=new T.CylinderGeometry(.5,.4,1,16),round=new T.CylinderGeometry(.5,.5,1,18);
 const pillow=new T.SphereGeometry(.5,12,8),leaf=new T.SphereGeometry(.5,6,4);
@@ -113,11 +26,16 @@ function shade(hex){
  }
  return colors.get(hex)
 }
-export function residence(p,g,items){
+export function residence(p,g,items,refresh){
  const H=p.h,b=g.box;
- const pos=[],nrm=[],tone=[],uv=[],finish=[],index=[];
+ const pos=[],nrm=[],tone=[],uv=[],finish=[],index=[],mobile=[];
+ let zone=0;
+ // La arquitectura se comparte y los índices de los muebles se agrupan por estancia.
+ // Se omiten objetos tras muros ciegos sin duplicar la geometría ni cambiar sus materiales.
+ const byRoom=g.rooms.map(()=>[]),ranges=[];
+ const zoneOf=id=>g.rooms.findIndex(r=>r.n.id===id)+1;
  const lights=g.walls.flatMap(e=>e.holes.filter(h=>h.kind==='window').map(h=>h.p)).slice(0,40);
- function emit(geo,x,z,w,d,y,h,color,a=0,kind=0,radius=0,gloss=.1,tilt=0,roll=0){
+ function emit(geo,x,z,w,d,y,h,color,a=0,kind=0,radius=0,gloss=.1,tilt=0,roll=0,proxy=false){
   if(w<=0||d<=0||h<=0)return;
   const start=pos.length/3,cos=Math.cos(a),sin=Math.sin(a),ct=Math.cos(tilt),st=Math.sin(tilt),cr=Math.cos(roll),sr=Math.sin(roll);
   const [red,green,blue]=shade(color);
@@ -152,13 +70,14 @@ export function residence(p,g,items){
     const turn=kind===1&&h>1.3,scale=kind===3?1.64:kind===1?.71:.55;
     uv.push((turn?v:u)*scale+.54,(turn?u:v)*scale+.38)
    }
-   tone.push(red*light,green*light,blue*light,1);finish.push(kind,gloss)
+   tone.push(red*light,green*light,blue*light,zone);finish.push(kind,gloss)
   }
-  if(geo.index){for(const i of geo.index.array)index.push(i+start)}
-  else for(let j=start;j<pos.length/3;j++)index.push(j)
+  const dest=proxy?mobile:index;
+  if(geo.index){for(const i of geo.index.array)dest.push(i+start)}
+  else for(let j=start;j<pos.length/3;j++)dest.push(j)
  }
- function box(x,z,w,d,y,h,color,a=0,kind=0,r=0,gloss=.1,tilt=0,roll=0,shape=''){
-  emit(shape==='sphere'?pillow:shape==='leaf'?leaf:shape==='pot'?cone:shape==='round'?round:r?soft:plain,x,z,w,d,y,h,color,a,kind,r,gloss,tilt,roll)
+ function box(x,z,w,d,y,h,color,a=0,kind=0,r=0,gloss=.1,tilt=0,roll=0,shape='',proxy=false){
+  emit(shape==='sphere'?pillow:shape==='leaf'?leaf:shape==='pot'?cone:shape==='round'?round:r?soft:plain,x,z,w,d,y,h,color,a,kind,r,gloss,tilt,roll,proxy)
  }
  function model(f,[v,tri,rgb],height,offset,soft){
   const c=Math.cos(f.a),s=Math.sin(f.a),vert=[];
@@ -179,13 +98,14 @@ export function residence(p,g,items){
    for(let k=0;k<3;k++){
     const id=tri[j+k],q=vert[id],a=normals[id];
     index.push(pos.length/3);pos.push(q.x,q.y,q.z);nrm.push(a.x,a.y,a.z);
-    if(soft||f.painted)tone.push(tint[0]*weight,tint[1]*weight,tint[2]*weight,1);
-    else tone.push(rgb[j]/255,rgb[j+1]/255,rgb[j+2]/255,1);
-    uv.push(q.x+q.z,q.y);finish.push(soft?3:0,.14)
+    if(soft||f.painted)tone.push(tint[0]*weight,tint[1]*weight,tint[2]*weight,zone);
+    else tone.push(rgb[j]/255,rgb[j+1]/255,rgb[j+2]/255,zone);
+    uv.push(q.x+q.z,q.y);finish.push(soft||['bed','dining','sofa'].includes(f.type)?3:0,.14)
    }
   }
  }
  for(const room of g.rooms){
+  zone=zoneOf(room.n.id);
   const wet=['bath','kitchen','wc','laundry'].includes(room.n.kind);
   for(const [outline,...voids] of room.shapes||[[room.poly]]){
    const path=ring=>ring.map(([x,z])=>new T.Vector2(x,-z));
@@ -202,6 +122,7 @@ export function residence(p,g,items){
    box(x,z,.34,.34,H-.083,.024,'#fff6d8',0,0,0,2,0,0,'round')
   }
  }
+ zone=0;
  box(b.x+b.w/2,b.y+b.d/2,b.w+.6,b.d+.6,H,.024,'#fffdf7');
  for(const e of g.walls){
   const a=Math.atan2(e.v,e.u),t=e.s?p.th:p.th+.048;
@@ -228,7 +149,8 @@ export function residence(p,g,items){
    }
    part(o.a-.041,o.b+.041,top-.035,.076,trim,t+.04,kind);
    if(win){
-    part(o.a,o.b,bot,top-bot,'#ffffff',.016,6);
+    zone=e.r?zoneOf(e.r.n.id):0;
+    part(o.a,o.b,bot,top-bot,'#ffffff',.016,6);zone=0;
     part(o.a-.07,o.b+.07,bot-.05,.075,'#fff9e6',t+.175,5);
     part(o.t-.025,o.t+.025,bot,top-bot,trim,.066);
     part(o.a,o.b,bot+.023,.04,trim,.068);
@@ -247,18 +169,23 @@ export function residence(p,g,items){
  }
  for(const [x,z,w,d,circle] of p.posts)box(x,z,w,d||w,0,H,'#e7e1d4',0,5,0,.1,0,0,circle?'round':'');
  for(const obj of items){
+  const next=zoneOf(obj.room);
+  ranges.push({room:Math.max(0,next-1),start:index.length,alt:mobile.length});
+  zone=next;
   if(obj.model){model(obj,obj.model,obj.height,.017+(obj.lift||0),false);continue}
   if(obj.type==='sofa'&&obj.w>1.3){
    sofaMesh??=decodeModel(sofa);
    model(obj,sofaMesh,.83,.008,true);
    for(const i of [-1,1]){
     const u=i*(obj.w*.5-.323),v=-obj.d*.095,c=Math.cos(obj.a),s=Math.sin(obj.a);
-    box(obj.x+c*u-s*v,obj.z+s*u+c*v,.38,.175,.42,.353,i<0?'#dca46a':'#efe6cb',obj.a,3,.086,.14,.42,-i*.25)
+    box(obj.x+c*u-s*v,obj.z+s*u+c*v,.38,.175,.42,.353,i<0?'#dca46a':'#efe6cb',obj.a,3,.086,.43,.42,-i*.25)
    }
    continue
   }
   decorate(obj,box,H)
  }
+ const lastFurniture=index.length;
+ zone=0;
  // Obras en pared solo sobre paños despejados.
  for(const room of g.rooms){
   if(!items.length||!['bed','study','hall','live','day'].includes(room.n.kind))continue;
@@ -275,15 +202,102 @@ export function residence(p,g,items){
  }
  const geo=new T.BufferGeometry();
  for(const [key,arr,n] of [['position',pos,3],['normal',nrm,3],['tone',tone,4],['uv',uv,2],['finish',finish,2]])geo.setAttribute(key,new T.Float32BufferAttribute(arr,n));
- geo.setIndex(index);
+ const all=index.concat(mobile);
+ const architecture=index.slice(0,ranges[0]?.start??lastFurniture).concat(index.slice(lastFurniture));
+ for(let j=0;j<ranges.length;j++){
+  const r=ranges[j],to=ranges[j+1];
+  for(let k=r.start;k<(to?.start??lastFurniture);k++)byRoom[r.room].push(index[k]);
+  for(let k=r.alt;k<(to?.alt??mobile.length);k++)byRoom[r.room].push(mobile[k])
+ }
+ geo.setIndex(all);
+ const motion=new T.BufferGeometry();
+ for(const key of Object.keys(geo.attributes))motion.setAttribute(key,geo.attributes[key]);
+ motion.setIndex(new T.BufferAttribute(new geo.index.array.constructor(all.length),1).setUsage(T.DynamicDrawUsage));
+ const visible=new Set(),fronts=g.rooms.map(()=>[]);
+ for(const e of g.walls)if(e.s)for(const h of e.holes)if(['door','open','window'].includes(h.kind)){
+  const a=g.rooms.indexOf(e.r),b=g.rooms.indexOf(e.s);
+  if(a<0||b<0)continue;
+  fronts[a].push({i:b,h});fronts[b].push({i:a,h})
+ }
+ const forward=new T.Vector3();
+ let selection='';
+ function viewSet(cam,state){
+  const at=g.rooms.findIndex(r=>contains(r,[cam.position.x,cam.position.z]));
+  if(at<0||state.camera===3){visible.clear();return geo}
+  cam.getWorldDirection(forward);
+  visible.clear();visible.add(at);
+  for(const i of visible)for(const {i:to,h} of fronts[i]){
+   if(visible.has(to)||state.closed.has(h))continue;
+   const along=(h.p[0]-cam.position.x)*forward.x+(h.p[1]-cam.position.z)*forward.z;
+   if(along+h.width*.5+Math.abs(forward.y)*H>-.13)visible.add(to)
+  }
+  if(visible.size===g.rooms.length)return geo;
+  const key=[...visible].join(',');
+  if(selection!==key){
+   selection=key;
+   const dest=motion.index.array;dest.set(architecture);
+   let count=architecture.length;
+   for(const i of visible){dest.set(byRoom[i],count);count+=byRoom[i].length}
+   motion.index.needsUpdate=true;
+   motion.setDrawRange(0,count)
+  }
+  return motion
+ }
  const tiles=finishes(),lighting=lightmap(g,p,items);
- const uniforms={tiles:{value:tiles},lighting:{value:lighting},height:{value:H},lot:{value:new T.Vector4(b.x,b.y,b.w,b.d)}};
- const mat=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms});
- const quick=new T.ShaderMaterial({vertexShader:motionVertex,fragmentShader:motionFragment,uniforms});
+ const kit=lightingKit(g,H,lighting,tiles),uniforms=kit.uniforms;
+ const mat=new T.ShaderMaterial({vertexShader:pbrVertex,fragmentShader:pbrFragment,uniforms});
+ const quick=new T.ShaderMaterial({vertexShader:lightVertex,fragmentShader:lightFragment,uniforms});
  const scene=new T.Scene();scene.background=new T.Color('#c7e4ee');
  const mesh=new T.Mesh(geo,mat);mesh.matrixAutoUpdate=false;scene.add(mesh);
- return {scene,
+ const gear=equipment(scene,items,uniforms,refresh,g);
+ const body=occupant(scene),doors=panels(scene);
+ const ray=new T.Raycaster();
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ function hit(u,v,camera,state){
+  ray.setFromCamera(new T.Vector2(u*2-1,1-v*2),camera);
+  const a=ray.ray.origin,d=ray.ray.direction;
+  if(state.camera===3){
+   const q=[a.x-d.x*a.y/d.y,a.z-d.z*a.y/d.y];
+   const i=g.rooms.findIndex(r=>contains(r,q));
+   return i>=0?{jump:i}:null
+  }
+  const face=ray.intersectObject(mesh,false)[0];
+  const gap=lineOfSight(g,a,d);
+  const object=gear.pick(ray);
+  if(object&&object.distance<(face?.distance??Infinity)&&object.distance<(gap?.d??Infinity)){
+   if(object.textile)return {action:'fabric',index:object.room};
+   return null
+  }
+  if(gap&&(!face||gap.d<face.distance+.08)){
+   if(gap.h.kind==='window')return {action:'blind',index:g.rooms.indexOf(gap.e.r)};
+   return {action:'door'+state.doors.findIndex(o=>o.h===gap.h)}
+  }
+  if(!face)return;
+  const j=face.face.a,k=geo.attributes.finish.getX(j),index=geo.attributes.tone.getW(j)-1;
+  if(index<0)return;
+  if(face.point.y<.025)return {action:'floor',index};
+  if(k===3)return {action:'fabric',index};
+  if(k===6)return {action:'blind',index};
+  if(face.point.y>H-.16||geo.attributes.finish.getY(j)>1.1)return {action:'light',index}
+ }
+ return {scene,hit,
   quality(low){mesh.material=low?quick:mat},
-  dispose(){geo.dispose();lighting.dispose();tiles.dispose();mat.dispose();quick.dispose()}
+  draw(renderer,cam,pose,eye,state,moving){
+   const hd=state.hd&&!moving;
+   const subset=viewSet(cam,state);
+   const ready=gear.show(hd,state,visible.size?visible:null);
+   if(state.hd)gear.load();
+   geo.setDrawRange(0,index.length+(ready?0:mobile.length));
+   mesh.geometry=!hd?subset:geo;
+   kit.refresh(state,!!pose.cut);doors.sync(state);
+   body.place(eye,!!pose.body,!moving,reduced);
+   this.quality(!hd&&!pose.cut);
+   kit.reflect(renderer,scene,cam,mesh,quick,hd&&!pose.cut);
+   renderer.render(scene,cam)
+  },
+  dispose(){
+   gear.dispose();body.dispose();doors.dispose();kit.dispose();
+   motion.dispose();geo.dispose();lighting.dispose();tiles.dispose();mat.dispose();quick.dispose()
+  }
  }
 }

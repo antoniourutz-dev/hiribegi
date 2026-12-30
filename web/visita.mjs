@@ -1,6 +1,6 @@
 import {clamp,inside,dist,near,point} from './trazo.mjs';
 
-export function visitor(p,g,items,start=0){
+export function visitor(p,g,items,start=0,closed=new Set(),follow=()=>false){
  const radius=.17+p.th*.5;
  const blockers=p.posts.map(([x,z,w,d])=>[x,z,w/2+.17,(d||w)/2+.17]);
  for(const f of items){
@@ -15,11 +15,18 @@ export function visitor(p,g,items,start=0){
   if(!inside(p.ring,q)||p.voids?.some(h=>inside(h,q))||obstacle(q))return true;
   for(const e of g.walls){
    const hit=near(e,q);
-   if(hit.dist<radius&&!(e.s&&e.holes.some(h=>['door','open'].includes(h.kind)&&hit.t>h.a+.14&&hit.t<h.b-.14)))return e
+   if(hit.dist<radius&&!(e.s&&e.holes.some(h=>!closed.has(h)&&['door','open'].includes(h.kind)&&hit.t>h.a+.14&&hit.t<h.b-.14)))return e
   }
  }
  const clear=q=>!blocked(q);
- const open=q=>!items.some(i=>Math.abs(q[0]-i.x)<i.W/2+.1&&Math.abs(q[1]-i.z)<i.D/2+.1);
+ const low=items.filter(o=>o.type!=='rug'&&!(o.lift>1.76)).map(o=>[o.x,o.z,o.W/2+.13,o.D/2+.13]);
+ const clearance=(q,f)=>Math.max(Math.abs(q[0]-f[0])-f[2],Math.abs(q[1]-f[1])-f[3]);
+ const open=q=>low.every(f=>clearance(q,f)>=0);
+ // Si se cambia de vista encima de un mueble bajo, permitir salir sin quedarse atrapado.
+ const free=q=>!follow()||low.every(f=>{
+  const d=clearance(q,f);return d>=0||d>=clearance([camera.x,camera.z],f)
+ });
+ const step=q=>clear(q)&&free(q);
  const camera={x:0,z:0,yaw:0,pitch:-.11,y:Math.min(1.54,p.h-.24)};
  function go(index){
   const r=g.rooms[index],q=r.at;
@@ -54,26 +61,26 @@ export function visitor(p,g,items,start=0){
   const steps=Math.ceil(Math.hypot(forward,side)/.065);
   for(let i=0;i<steps;i++){
    const x=camera.x+(forward*c-side*s)/steps,z=camera.z+(forward*s+side*c)/steps;
-   const hit=blocked([x,z]);
+   const hit=blocked([x,z])||!free([x,z]);
    if(!hit){camera.x=x;camera.z=z}
    else if(hit.u!=null&&Math.abs(hit.u*hit.v)>.00001){
     const along=(x-camera.x)*hit.u+(z-camera.z)*hit.v;
     const X=camera.x+along*hit.u,Z=camera.z+along*hit.v;
-    if(clear([X,Z])){camera.x=X;camera.z=Z}
+    if(step([X,Z])){camera.x=X;camera.z=Z}
    }
-   else if(clear([x,camera.z]))camera.x=x;
-   else if(clear([camera.x,z]))camera.z=z
+   else if(step([x,camera.z]))camera.x=x;
+   else if(step([camera.x,z]))camera.z=z
   }
  }
  function look(yaw,pitch){camera.yaw+=yaw;camera.pitch=clamp(camera.pitch+pitch,-1.15,.85)}
  go(start);
- return {camera,go,move,look,room:()=>g.rooms.findIndex(r=>inRoom(r,[camera.x,camera.z]))}
+ return {camera,go,move,look,clear,room:()=>g.rooms.findIndex(r=>inRoom(r,[camera.x,camera.z]))}
 }
 
 // Proyección con recorte del plano cercano para los navegadores sin WebGL 2.
-export function softwareWalk(ctx,w,h,eye,boxes,floors){
+export function softwareWalk(ctx,w,h,eye,boxes,floors,mode,person){
  const c=Math.cos(eye.yaw),s=Math.sin(eye.yaw),cp=Math.cos(eye.pitch),sp=Math.sin(eye.pitch),near=.044;
- const F=h/(2*Math.tan(clamp(Math.atan(.97*h/w),31*Math.PI/180,43*Math.PI/180)));
+ const F=h/(2*Math.tan(eye.fov*Math.PI/360));
  ctx.setTransform(1,0,0,1,0,0);
  const grad=ctx.createLinearGradient(0,0,0,h);grad.addColorStop(0,'#e1e9e9');grad.addColorStop(.52,'#fff8e6');grad.addColorStop(1,'#b29a7a');
  ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
@@ -102,8 +109,15 @@ export function softwareWalk(ctx,w,h,eye,boxes,floors){
  for(const floor of floors)render(floor.points,floor.color,.12);
  let cache=baked.get(boxes);
  if(!cache){cache=surfaces(boxes);baked.set(boxes,cache)}
- const faces=[];
- for(const face of cache){
+ const faces=[],extra=[];
+ if(eye.body){
+  const {x,z,yaw}=person;
+  const part=(y,w,d,h,color)=>extra.push({x,z,angle:yaw,w,d,y,h,color});
+  part(.06,.24,.31,.82,'#364755');part(.87,.285,.44,.55,'#ac5934');part(1.43,.215,.21,.264,'#62412e')
+ }
+ for(const {e,h} of mode.doors)if(mode.closed.has(h))extra.push({x:h.p[0],z:h.p[1],angle:Math.atan2(e.v,e.u),w:h.width,d:.056,y:0,h:2.06,color:'#b68757'});
+ for(const face of extra.length?[...cache,...surfaces(extra)]:cache){
+  if(eye.cut&&face.y>2.2)continue;
   const x=eye.x-face.x,z=eye.z-face.z,y=eye.y-face.y;
   if(x*face.nx+z*face.nz+y*face.ny<=0)continue;
   const depth=-(x*c+z*s)*cp-y*sp;
@@ -111,7 +125,11 @@ export function softwareWalk(ctx,w,h,eye,boxes,floors){
   face.key=x*x+z*z+y*y*.1225;faces.push(face)
  }
  faces.sort((a,b)=>b.key-a.key);
- for(const face of faces)render(face.q,face.color,face.shade)
+ const r=mode.rooms[mode.room];
+ for(const face of faces)render(face.q,r.blind&&face.color==='#acdae3'?'#9c8a77':face.color,face.shade)
+ if(mode.time||r.light||r.blind){
+  ctx.fillStyle=mode.time===2?(r.light?'#76422135':'#0a1a46b4'):mode.time===1?'#e98f4138':r.light?'#ffbf561e':'#26253938';ctx.fillRect(0,0,w,h)
+ }
 }
 
 const baked=new WeakMap();

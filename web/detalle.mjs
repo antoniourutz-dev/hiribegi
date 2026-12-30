@@ -5,8 +5,9 @@ export function decorate(f,emit,H){
  wood=f.style==='natural'?'#dca976':f.style==='arcilla'?'#ac7556':'#bb9268';
  if(f.color)color=f.color;
  const white='#fffcf6',ink='#303536',brass='#cf9d5a',stone='#efe9dd',c=Math.cos(a),s=Math.sin(a);
+ let proxy=type==='coffee'||type==='plant';
  function add(u,v,y,W,D,h,col,mat=0,r=0,gloss=.1,tilt=0,roll=0,shape='',yaw=0){
-  emit(x+c*u-s*v,z+c*v+s*u,W,D,y,h,col,a+yaw,mat,r,gloss,tilt,roll,shape)
+  emit(x+c*u-s*v,z+c*v+s*u,W,D,y,h,col,a+yaw,mat,r,gloss,tilt,roll,shape,proxy)
  }
  const drum=(u,v,y,w,h,t)=>add(u,v,y,w,w,h,t,0,0,.53,0,0,'round');
  function vase(u,v,y,r){
@@ -99,27 +100,33 @@ export function decorate(f,emit,H){
  }
  if(type==='dining'||type==='coffee'){
   const coffee=type==='coffee',W=w-.078,D=coffee?d:d*.47,y=coffee?.385:.73;
-  for(const i of [-1,1])for(const j of [-1,1])drum(i*W*.399,j*D*.36,.006,.059,y,wood);
-  add(0,0,y,W,D,.063,wood,1,.029,.31);
   if(coffee){
-   add(.08,0,y+.063,.275,.208,.04,accent,0,0,.13,0,0,'',.13);
-   add(.08,0,y+.105,.268,.203,.025,linen);
-   vase(-W*.283,-.036,y+.063,.155);
+   const oak='#885b35';
+   for(const i of [-1,1]){
+    for(const j of [-1,1])add(i*W*.47,j*D*.45,.006,.048,.045,y,oak,1);
+    add(i*W*.47,0,.005,.052,D,.049,oak,1)
+   }
+   add(0,0,y,W,D,.048,'#74543d',1,.012,.31);
    return
   }
+  for(const i of [-1,1])for(const j of [-1,1])drum(i*W*.399,j*D*.36,.006,.059,y,wood);
+  add(0,0,y,W,D,.063,wood,1,.029,.31);
   vase(0,0,y+.064,.196);
   for(const i of [-1,1])for(const j of w>1.7?[-1,1]:[0]){
+   proxy=true;
+   const cover='#513c32';
    const u=j*w*.24,q=i*(d/2-.215);
    for(const a of [-1,1])for(const b of [-1,1])drum(u+.158*a,q+.15*b,.01,.032,.428,wood);
-   add(u,q,.415,.406,.39,.079,color,3,.038);
+   add(u,q,.415,.406,.39,.079,cover,3,.038);
    for(const a of [-1,1])add(u+a*.155,q+i*.165,.458,.032,.043,.363,wood,1,.014,.1,.079*i);
-   add(u,q+i*.18,.635,.407,.066,.235,wood,1,.032,.1,.079*i);
+   add(u,q+i*.18,.482,.407,.082,.452,cover,3,.032,.1,.079*i);
+   proxy=false;
    drum(u,i*D*.263,.794,.221,.012,white);drum(u,i*D*.263,.807,.179,.005,stone)
   }
   if(H>2.24){
    drum(0,0,H-.063,.13,.06,ink);drum(0,0,1.764,.014,H-1.79,ink);
-   add(0,0,1.626,.447,.446,.238,brass,0,0,.51,0,0,'sphere');
-   drum(0,0,1.632,.26,.048,'#fff6d8')
+   add(0,0,1.626,.447,.446,.238,brass,0,0,1.25,0,0,'sphere');
+   add(0,0,1.632,.26,.26,.048,'#fff6d8',0,0,2,0,0,'round')
   }
   return
  }

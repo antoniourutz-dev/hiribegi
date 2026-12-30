@@ -179,7 +179,7 @@ export function gallery(root,plan,accept,ask=false,visit=false){
    });
    view=makeView($('.gCanvas'),$('.spark'));
    if(visit){
-    render();const o=all[ix];view.build(o.p,o.g,o.items);
+    render();const o=all[ix];view.build(o.p,o.g,o.items,true);
     enter();$('[data-g=expand]').click()
    }else{play();$('.gView').focus();if(ask)panel.show()}
   }catch(error){d.innerHTML='<div class="preparing">'+esc(error.message||'Revisa la geometría del plano.')+btn('close','Volver al plano')+'</div>'}

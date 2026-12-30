@@ -132,9 +132,9 @@ export function lightmap(g,p,objects){
  for(const f of objects){
   if(f.type==='rug')continue;
   const airy=['coffee','dining','desk','console'].includes(f.type);
-  contact(f.x,f.z,f.w*.97,f.d*.96,f.a,airy?.36:.92);
+  contact(f.x,f.z,f.w*.97,f.d*.96,f.a,airy?.62:1.04);
   if(airy)for(const i of [-1,1])for(const j of [-1,1]){
-   const x=(f.w*.43)*i,z=f.d*.18*j;
+   const x=(f.w*.43)*i,z=f.d*(f.type==='coffee'?.36:.18)*j;
    contact(f.x+x*Math.cos(f.a)-z*Math.sin(f.a),f.z+x*Math.sin(f.a)+z*Math.cos(f.a),.065,.065,0,.45)
   }
  }

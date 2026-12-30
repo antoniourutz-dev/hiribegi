@@ -22,11 +22,23 @@ Dibuja los tabiques de uno en uno. El reconocimiento geométrico prolonga las l�
 
 ### Visita interior
 
-[Entra en la vivienda](https://hiribegi.vercel.app/plano#visita) para recorrer el borrador local o la planta de ejemplo a pantalla completa. En una reforma, pulsa **Entrar en la vivienda** y **Ampliar**. Usa **Ver panel** para saltar a otra estancia y **Maqueta** para salir. Arrastra para mirar, usa la rueda para avanzar, las flechas para caminar y girar o las teclas WASD para caminar y desplazarte lateralmente. También puedes mantener pulsados los mandos táctiles. La cámara esquiva tabiques, pilares y armarios altos. Permite atravesar muebles bajos para facilitar la inspección.
+[Entra en la vivienda](https://hiribegi.vercel.app/plano#visita) para recorrer el borrador local o la planta de ejemplo a pantalla completa. En una reforma, pulsa **Entrar en la vivienda** y **Ampliar**. Usa **Ver panel** para saltar a otra estancia y **Maqueta** para salir. Arrastra para mirar, usa la rueda para avanzar, las flechas para caminar y girar o las teclas WASD para caminar y desplazarte lateralmente. También puedes mantener pulsados los mandos táctiles. La cámara evita tabiques, pilares y armarios altos. En primera persona puedes atravesar muebles bajos para facilitar la inspección.
 
-La visita del editor y la del atlas comparten el visor WebGL 2. La geometría estática se agrupa en una sola malla. El sombreado de contacto y la luz de las ventanas se calculan al preparar la estancia. Al caminar se adapta la resolución al tiempo de dibujo y se simplifican los reflejos. Al parar se recupera la calidad completa. Sin WebGL 2 se utiliza una proyección simplificada. El paisaje exterior, los materiales y la iluminación son ilustrativos. No reproducen vistas reales ni un estudio de soleamiento.
+- **Vista** permite elegir primera persona, tercera persona con figura de referencia, gran angular o vista desde arriba. En WebGL, toca una estancia desde arriba para entrar. En tercera persona la cámara se acerca a la espalda ante obstáculos y se limita el paso por los muebles bajos.
+- **Luz** ofrece día, atardecer y noche. Puedes encender la luz de cada habitación y bajar las persianas. La noche empieza con las luces encendidas.
+- **Casa** permite cerrar y abrir puertas interiores, cambiar acabados y restaurar la visita. Las puertas cerradas bloquean el paso. En WebGL puedes tocar directamente el hueco de una puerta, un plafón, una ventana, un sofá o el suelo. Estos cambios son temporales y no modifican el proyecto, las mediciones ni los presupuestos.
 
-El sofá incluye una versión optimizada de [Sofa 02 de Kirill Sannikov](https://polyhaven.com/a/sofa_02) bajo [CC0](https://polyhaven.com/license). Las texturas de la visita se generan localmente. Los modelos privados del atlas solo se cargan dentro de la sesión correspondiente.
+La visita del editor y la del atlas comparten el visor. Al preparar el plano se estima la luz indirecta en una cuadrícula con difusión entre estancias a través de los huecos. Las persianas y las luces modulan cada estancia. No se recalculan los rebotes al cerrar puertas. La escena usa sombras de contacto, rugosidad, metalicidad, microrrelieve y sombreado GGX. En reposo se obtiene un reflejo aproximado del suelo con una segunda cámara de menor resolución. La luz y el paisaje son ilustrativos. No reproducen vistas reales ni un estudio de soleamiento.
+
+Al moverte se adapta la resolución, se excluyen muebles sin paso visual y se simplifican la geometría y el sombreado. En **Vista → Detalle al parar** elige *Ligero* para mantener esa representación o *Alto* para recuperar el detalle tras cada movimiento. Si falla la descarga del mobiliario, permanecen las piezas ligeras. Sin WebGL 2 se utiliza una proyección básica con cámaras, iluminación simplificada y puertas desde el menú.
+
+Recursos locales de Poly Haven bajo [CC0](https://polyhaven.com/license) en esta visita
+
+- [Sofa 02](https://polyhaven.com/a/sofa_02) de Kirill Sannikov, optimizado.
+- [Dining Chair 02](https://polyhaven.com/a/dining_chair_02), [Modern Coffee Table 01](https://polyhaven.com/a/modern_coffee_table_01) y [Potted Plant 04](https://polyhaven.com/a/potted_plant_04).
+- [Oak Wood Planks](https://polyhaven.com/a/oak_wood_planks) y [Large Grey Tiles](https://polyhaven.com/a/large_grey_tiles).
+
+El resto de las texturas se genera localmente. Los modelos privados del atlas solo se cargan dentro de la sesión correspondiente.
 
 **Usar propuesta** sustituye el borrador tras confirmar. La distribución y la paleta se guardan con el plano y el mobiliario se genera de nuevo al abrirlo. Si el proyecto ya está vinculado a Supabase, el cambio se sincroniza. Mientras comparas alternativas, el plano original queda intacto.
 
