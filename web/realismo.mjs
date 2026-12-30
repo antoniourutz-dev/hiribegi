@@ -15,6 +15,7 @@ import {occupant,panels} from './persona.mjs';
 import {lineOfSight,contains} from './espacio.mjs';
 
 const plain=new T.BoxGeometry(),soft=new T.BoxGeometry(1,1,1,3,3,3);
+const shadeForm=new T.CylinderGeometry(.36,.5,1,24);
 const cone=new T.CylinderGeometry(.5,.4,1,16),round=new T.CylinderGeometry(.5,.5,1,18);
 const pillow=new T.SphereGeometry(.5,12,8),leaf=new T.SphereGeometry(.5,6,4);
 const colors=new Map();
@@ -59,14 +60,14 @@ export function residence(p,g,items,refresh){
  const pos=[],nrm=[],tone=[],uv=[],finish=[],index=[],mobile=[];
  let zone=0;
  const ranges=[];
- let cluster=-1;
+ let cluster=-1,other=-1;
  const zoneOf=id=>g.rooms.findIndex(r=>r.n.id===id)+1;
  const lights=g.walls.flatMap(e=>e.holes.filter(h=>h.kind==='window').map(h=>h.p)).slice(0,40);
  function emit(geo,x,z,w,d,y,h,color,a=0,kind=0,radius=0,gloss=.1,tilt=0,roll=0,proxy=false){
   if(w<=0||d<=0||h<=0)return;
   const start=pos.length/3,cos=Math.cos(a),sin=Math.sin(a),ct=Math.cos(tilt),st=Math.sin(tilt),cr=Math.cos(roll),sr=Math.sin(roll);
   const [red,green,blue]=shade(color);
-  const A=geo.attributes,verts=A.position.array,norm=A.normal.array,box=geo===plain||geo===soft,flat=!box&&geo!==round&&geo!==cone&&geo!==pillow&&geo!==leaf;
+  const A=geo.attributes,verts=A.position.array,norm=A.normal.array,box=geo===plain||geo===soft,flat=!box&&geo!==round&&geo!==shadeForm&&geo!==cone&&geo!==pillow&&geo!==leaf;
   const r=Math.min(w*.49,d*.49,h*.49,radius);
   let fill=0;
   if(!flat)for(const [lx,lz] of lights)fill=Math.max(fill,1/(1+.24*((lx-x)**2+(lz-z)**2)));
@@ -106,14 +107,33 @@ export function residence(p,g,items,refresh){
   const first=dest.length;
   if(geo.index){for(const i of geo.index.array)dest.push(i+start)}
   else for(let j=start;j<pos.length/3;j++)dest.push(j);
-  const light=geo.userData.light?.map(i=>start+i);
-  ranges.push({room:cluster,start:first,count:dest.length-first,proxy,light})
+  let light=geo.userData.light?.map(i=>start+i);
+  if(geo===soft){
+   // La caja de navegación reutiliza los vértices exteriores de cada cara biselada.
+   light=[];
+   for(let f=0;f<6;f++){
+    const a=start+16*f;
+    light.push(a,a+12,a+3,a+12,a+15,a+3)
+   }
+  }else if(geo===round||geo===cone){
+   const n=geo===round?18:16;
+   light=[];
+   const stride=geo===round?3:2;
+   for(let i=0;i<n;i+=stride){
+    const j=i+stride,b=start+n+1;
+    light.push(start+i,b+i,start+j,b+i,b+j,start+j);
+    if(i>0&&j<n)light.push(start,start+i,start+j,b,b+j,b+i)
+   }
+  }
+  ranges.push({room:cluster,other,start:first,count:dest.length-first,proxy,light,
+   fine:!flat&&kind!==6&&((Math.min(w,h,d)<.014&&Math.max(w,h,d)<.35)||Math.max(w,h,d)<.048)})
  }
  function box(x,z,w,d,y,h,color,a=0,kind=0,r=0,gloss=.1,tilt=0,roll=0,shape='',proxy=false){
-  emit(shape==='sphere'?pillow:shape==='leaf'?leaf:shape==='pot'?cone:shape==='round'?round:r?soft:plain,x,z,w,d,y,h,color,a,kind,r,gloss,tilt,roll,proxy)
+  emit(shape==='shade'?shadeForm:shape==='sphere'?pillow:shape==='leaf'?leaf:shape==='pot'?cone:shape==='round'?round:r?soft:plain,x,z,w,d,y,h,color,a,kind,r,gloss,tilt,roll,proxy)
  }
  function model(f,[v,tri,rgb],height,offset,soft){
-  ranges.push({room:cluster,start:index.length,count:tri.length,proxy:false});
+  const range={room:cluster,start:index.length,count:tri.length,proxy:false};
+  ranges.push(range);
   const c=Math.cos(f.a),s=Math.sin(f.a),vert=[];
   const tint=shade(f.color||palettes[f.style]?.[1]||'#7a8275');
   for(let i=0;i<v.length;i+=3){
@@ -127,14 +147,39 @@ export function residence(p,g,items,refresh){
    normals[a].add(n);normals[b].add(n);normals[c].add(n)
   }
   for(const a of normals)a.normalize();
+  // El tapizado comparte normales. Agrupar vértices cercanos minimiza los
+  // triángulos del sofá en movimiento sin reemplazarlo por un bloque.
+  if(soft){
+   const colors=new Float32Array(vert.length),counts=new Uint16Array(vert.length);
+   for(let j=0;j<tri.length;j+=3){
+    const w=.76+.46*Math.min(1,(rgb[j]+rgb[j+1]+rgb[j+2])/136);
+    for(let k=0;k<3;k++){colors[tri[j+k]]+=w;counts[tri[j+k]]++}
+   }
+   const first=pos.length/3,cell=new Map(),remap=[];
+   for(let j=0;j<vert.length;j++){
+    const q=vert[j],a=normals[j],weight=colors[j]/(counts[j]||1);
+    pos.push(q.x,q.y,q.z);nrm.push(a.x,a.y,a.z);
+    tone.push(tint[0]*weight,tint[1]*weight,tint[2]*weight,zone);
+    uv.push(q.x+q.z,q.y);finish.push(3,.14);
+    const key=Math.round(q.x*12)+','+Math.round(q.y*13)+','+Math.round(q.z*12);
+    if(!cell.has(key))cell.set(key,j+first);
+    remap.push(cell.get(key))
+   }
+   const light=[];
+   for(let j=0;j<tri.length;j+=3){
+    index.push(tri[j]+first,tri[j+1]+first,tri[j+2]+first);
+    const a=remap[tri[j]],b=remap[tri[j+1]],c=remap[tri[j+2]];
+    if(a!==b&&a!==c&&b!==c)light.push(a,b,c)
+   }
+   range.light=light;return
+  }
   for(let j=0;j<tri.length;j+=3){
-   const weight=soft?.76+.46*Math.min(1,(rgb[j]+rgb[j+1]+rgb[j+2])/136):1;
    for(let k=0;k<3;k++){
     const id=tri[j+k],q=vert[id],a=normals[id];
     index.push(pos.length/3);pos.push(q.x,q.y,q.z);nrm.push(a.x,a.y,a.z);
-    if(soft||f.painted)tone.push(tint[0]*weight,tint[1]*weight,tint[2]*weight,zone);
+    if(f.painted)tone.push(...tint,zone);
     else tone.push(rgb[j]/255,rgb[j+1]/255,rgb[j+2]/255,zone);
-    uv.push(q.x+q.z,q.y);finish.push(soft||['bed','dining','sofa'].includes(f.type)?3:0,.14)
+    uv.push(q.x+q.z,q.y);finish.push(['bed','dining','sofa'].includes(f.type)?3:0,.14)
    }
   }
  }
@@ -160,6 +205,7 @@ export function residence(p,g,items,refresh){
  box(b.x+b.w/2,b.y+b.d/2,b.w+.6,b.d+.6,H,.024,'#fffdf7');
  for(const e of g.walls){
   const a=Math.atan2(e.v,e.u),t=e.s?p.th:p.th+.048;
+  cluster=g.rooms.indexOf(e.r);other=g.rooms.indexOf(e.s);
   const part=(from,to,y,h,color,th=t,kind=0,offset=0,gloss=.05)=>{
    const [x,z]=point(e,(from+to)/2);
    box(x-e.v*offset,z+e.u*offset,to-from,th,y,h,color,a,kind,0,gloss)
@@ -187,7 +233,7 @@ export function residence(p,g,items,refresh){
     part(o.a,o.b,bot,top-bot,'#ffffff',.016,6);
     cluster=zone-1;
     if(items.length)curtains(e,o,H,t,items,p.posts,emit,box);
-    cluster=-1;
+    cluster=g.rooms.indexOf(e.r);
     zone=0;
     part(o.a-.07,o.b+.07,bot-.05,.075,'#fff9e6',t+.175,5);
     part(o.t-.025,o.t+.025,bot,top-bot,trim,.066);
@@ -205,6 +251,7 @@ export function residence(p,g,items,refresh){
   }
   wall(start,e.len+t*.39)
  }
+ cluster=other=-1;
  for(const [x,z,w,d,circle] of p.posts)box(x,z,w,d||w,0,H,'#e7e1d4',0,5,0,.1,0,0,circle?'round':'');
  for(const obj of items){
   const next=zoneOf(obj.room);
@@ -229,13 +276,19 @@ export function residence(p,g,items,refresh){
   cluster=zoneOf(room.n.id)-1;
   const walls=g.walls.filter(e=>e.r===room||e.s===room).sort((a,b)=>b.len-a.len);
   for(const e of walls){
-   if(e.len<1.38||e.holes.some(h=>Math.abs(h.t-e.len/2)<h.width/2+.63))continue;
-   const [x,z]=point(e,e.len/2);
-   if(items.some(f=>['wardrobe','shelf','fridge','kitchen','media'].includes(f.type)&&Math.abs(f.x-x)<f.W/2+.62&&Math.abs(f.z-z)<f.D/2+.62))continue;
+   const couch=items.find(f=>f.room===room.n.id&&f.type==='sofa'&&f.w>1.3);
+   const behind=couch&&(couch.x-e.a[0])*e.u+(couch.z-e.a[1])*e.v;
+   const center=behind>.84&&behind<e.len-.84&&
+    Math.abs((couch.x-e.a[0])*e.v-(couch.z-e.a[1])*e.u)<.86;
+   const u=center?behind:e.len/2,W=center?1.26:.94;
+   if(e.len<W+.44||e.holes.some(h=>Math.abs(h.t-u)<h.width/2+W*.5+.14))continue;
+   const [x,z]=point(e,u);
+   if(items.some(f=>f.room===room.n.id&&['wardrobe','shelf','fridge','kitchen','media'].includes(f.type)&&Math.abs(f.x-x)<f.W/2+.62&&Math.abs(f.z-z)<f.D/2+.62))continue;
    const a=Math.atan2(e.v,e.u),s=inside(room.poly,[x-e.v*.15,z+e.u*.15])?1:-1;
    const d=(e.s?p.th:p.th+.048)/2+.023;
-   box(x-s*e.v*d,z+s*e.u*d,.94,.045,1.21,.8,'#513829',a,1);
-   box(x-s*e.v*(d+.023),z+s*e.u*(d+.023),.897,.008,1.23,.76,'#ffffff',a,7);break
+   box(x-s*e.v*d,z+s*e.u*d,W,.045,1.21,.8,'#513829',a,1);
+   box(x-s*e.v*(d+.023),z+s*e.u*(d+.023),W-.034,.006,1.227,.766,'#f7f0e2',a);
+   box(x-s*e.v*(d+.027),z+s*e.u*(d+.027),W-.155,.004,1.28,.66,'#ffffff',a,7);break
   }
  }
  const geo=new T.BufferGeometry();
@@ -255,7 +308,7 @@ export function residence(p,g,items,refresh){
  const gear=equipment(scene,items,uniforms,refresh,g);
  const body=occupant(scene),doors=panels(scene);
  const ray=new T.Raycaster();
- const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
  function hit(u,v,camera,state){
   ray.setFromCamera(new T.Vector2(u*2-1,1-v*2),camera);
   const a=ray.ray.origin,d=ray.ray.direction;
@@ -290,20 +343,27 @@ export function residence(p,g,items,refresh){
  }
  return {scene,hit,load:gear.load,
   quality(level){mesh.material=level<2?economy:level===2?quick:mat},
-  draw(renderer,cam,pose,eye,state,moving,tier){
+  draw(renderer,cam,pose,eye,state,moving,tier,job){
    if(pose.cut&&!cap){cap=section(g,p);scene.add(cap)}
    if(cap)cap.visible=!!pose.cut;
    scene.background.set(pose.cut?'#f1f0eb':'#c7e4ee');
    const hd=state.hd&&!moving;
    if(!pose.cut)view.update(cam,state.closed);
-   const ready=gear.show(hd||state.hd&&tier>=2,state,pose.cut?null:view);
+   const ready=gear.show(hd||state.hd&&tier>=3,state,pose.cut?null:view,moving);
    if(state.hd)gear.load();
    geo.setDrawRange(0,index.length+(ready?0:mobile.length));
    mesh.geometry=pose.cut?geo:view.select(ready,!hd&&tier<2);
    kit.refresh(state,!!pose.cut);doors.sync(state);
-   body.place(eye,!!pose.body,!moving,reduced);
+   body.place(eye,pose.step,moving&&tier<3);
    this.quality(hd||pose.cut?3:state.hd?tier:0);
    if(hd)sun.prepare(renderer,state);else sun.reuse(state);
+   // En reposo cada pase deja que la GPU se vacíe antes de aceptar el
+   // siguiente. Un solo gesto descarta todo lo que aún no se ha enviado.
+   if(job)return [
+    ()=>kit.reflect(renderer,scene,cam,mesh,quick,hd&&!pose.cut,job),
+    ()=>depth.bake(renderer,scene,cam,hd&&!pose.cut,job),
+    ()=>{job.resize();renderer.render(scene,cam)}
+   ];
    kit.reflect(renderer,scene,cam,mesh,quick,hd&&!pose.cut);
    depth.bake(renderer,scene,cam,hd&&!pose.cut);
    renderer.render(scene,cam)

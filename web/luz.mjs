@@ -130,6 +130,11 @@ export const pbrFragment=common+sunlightGLSL+ambientGLSL+`
    else if(cut>.5)c=mix(vec3(.58,.68,.71),vec3(.85,.91,.92),vUV.y)*sky();
    gl_FragColor=vec4(c,1.);return;
   }
+  if(vGloss>2.2&&opts.r>.5){
+   float glow=1.-smoothstep(.0,.148,abs(vPos.y-.873));
+   vec3 cloth=vec3(1.11,.876,.62)*(.81+.24*glow+.15*t.r);
+   gl_FragColor=vec4(cloth,1.);return;
+  }
   if(vGloss>1.5&&opts.r>.5){gl_FragColor=vec4(1.,.975,.85,1.);return;}
   float noise=dot(albedo,vec3(.3,.55,.15));
   float metal=kind==0.&&vGloss>.42?.7:0.;
@@ -160,10 +165,15 @@ export const pbrFragment=common+sunlightGLSL+ambientGLSL+`
   light*=.95+.21*windowPower;
   float dz=vPos.y-height*emitter.a;
   float pool=emitter.b*opts.r/(1.+dz*dz*3.);
-  light+=vec3(1.,.60,.28)*pool*1.44;
+  // Luz filtrada por la pantalla y apertura superior sobre la pared.
+  float wash=smoothstep(.15,.55,dz)*(1.-smoothstep(.62,1.3,dz));
+  light+=vec3(1.,.60,.28)*pool*(1.55+wash*1.6);
   vec3 bounce=vec3(1.0,.90,.76)*(.105+.17*max(0.,-n.y))*(.28+field.r*.88+opts.r*.44)*(.35+.65*max(opts.r,sky().r))*(1.-.55*opts.g);
   vec3 ambient=base*ao*(light*(.52+.11*n.y)+bounce);
-  if(kind==3.)ambient+=light*vec3(.039,.032,.024)*pow(1.-sat(dot(n,v)),3.);
+  if(kind==3.||kind==8.){
+   float nap=pow(1.-sat(dot(n,v)),3.);
+   ambient+=light*ao*(vec3(.048,.038,.029)+base*.08)*nap;
+  }
   vec3 l=sunReady>.5?sunDir:normalize(vec3(-.58,.85,.39));
   vec3 diffuse=directBRDF(n,v,l,base,rough,metal)*sky()*
     ((.23+field.r*.59)*(1.-opts.g*.75)+sun*(moment<.5?4.8:5.7));
@@ -255,9 +265,10 @@ export const economyFragment=`
  varying vec3 vPaint;
  varying float vSun;
  void main(){
-  vec3 albedo=textureLod(tiles,(vOffset+.007+fract(vUV)*.986)/3.,1.).rgb;
-  vec3 sun=textureLod(lighting,vFloor,1.).rgb;
-  vec3 light=mix(vec3(.862,.863,.87)+.185*sun,sun*1.17,vSun);
+  vec3 albedo=vec3(.946);
+  if(vOffset.x+vOffset.y>.5)albedo=textureLod(tiles,(vOffset+.007+fract(vUV)*.986)/3.,1.).rgb;
+  vec3 light=vec3(.996,.995,.99);
+  if(vSun>.5)light=textureLod(lighting,vFloor,1.).rgb*1.17;
   gl_FragColor=vec4(albedo*vPaint*light,1.);
  }`;
 export const lightFragment=`
@@ -283,7 +294,7 @@ export const lightFragment=`
 
 // La distancia a la huella y la altura del mobiliario determinan la oclusión de la pared.
 function furnitureShade(items,b,w,h,H){
- const heights={sofa:.79,kitchen:2.1,bed:.92,wardrobe:2.2,shelf:1.75,desk:.75,console:.68,fridge:1.94,night:.49};
+ const heights={sofa:.79,kitchen:2.1,bed:.92,wardrobe:2.2,shelf:1.75,desk:.75,console:.68,fridge:1.94,night:.49,reading:.50};
  const data=new Uint8Array(4*w*h);
  for(const obj of items){
   const high=obj.height||heights[obj.type];
@@ -306,9 +317,9 @@ function furnitureShade(items,b,w,h,H){
 function emitters(aerial,raw,g,H,w,h,items){
  const b=g.box;
  for(const f of items){
-  if(!['kitchen','night','dining'].includes(f.type)||f.model)continue;
+  if(!['kitchen','night','reading','dining'].includes(f.type)||f.model)continue;
   const room=g.rooms.findIndex(r=>r.n.id===f.room)+1,c=Math.cos(f.a),s=Math.sin(f.a);
-  const strip=f.type==='kitchen',height=strip?1.49:f.type==='dining'?1.61:.795;
+  const strip=f.type==='kitchen',height=strip?1.49:f.type==='dining'?1.61:.866;
   if(H<height+.1)continue;
   for(let i=0;i<w*h;i++){
    const j=i*4;
@@ -316,7 +327,7 @@ function emitters(aerial,raw,g,H,w,h,items){
    const dx=b.x+(i%w+.5)*b.w/w-f.x,dz=b.y+(Math.floor(i/w)+.5)*b.d/h-f.z;
    const u=Math.max(0,Math.abs(dx*c+dz*s)-(strip?f.w*.43:0));
    const v=dz*c-dx*s+(strip?f.d*.16:0);
-   const p=Math.round(255*Math.exp(-(u*u+v*v)*(strip?8:f.type==='dining'?1.6:3.3)));
+   const p=Math.round(255*Math.exp(-(u*u+v*v)*(strip?8:f.type==='dining'?1.6:2.55)));
    if(p>aerial[j+2]){aerial[j+2]=p;aerial[j+3]=Math.round(255*height/H)}
   }
  }
@@ -345,11 +356,11 @@ export function lightingKit(g,H,lighting,tiles,items){
   state.rooms.forEach((r,i)=>data.set([(r.light?8:0)+(r.paint||0),r.blind?255:0,r.floor*85,r.fabric*85],4*(i+1)));
   options.needsUpdate=true
  }
- function reflect(renderer,scene,camera,mesh,quick,enabled){
+ function reflect(renderer,scene,camera,mesh,quick,enabled,size=renderer.domElement){
   uniforms.mirrorOn.value=0;
   if(!enabled)return;
   const old=mesh.material;
-  const x=renderer.domElement.width,y=renderer.domElement.height;
+  const x=size.width,y=size.height;
   uniforms.screen.value.set(x,y);
   mirror.copy(camera);
   if(mirror.view?.enabled){

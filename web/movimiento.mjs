@@ -50,8 +50,8 @@ export function navigator3D(tour,redraw,settled,pace,canDraw=()=>true){
  function step(now){
   const more=integrate(now);
   if(!canDraw()){frame=requestAnimationFrame(step);return}
-  used=0;redraw(now);
-  frame=more?requestAnimationFrame(step):0;
+  used=0;const following=redraw(now);
+  frame=more||following?requestAnimationFrame(step):0;
   if(!frame){control.stop();quiet=setTimeout(settled,240)}
  }
  function lift(k){if(frame)integrate(performance.now());control.release(k)}

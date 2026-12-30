@@ -1,5 +1,6 @@
+import {gait} from './paso.mjs';
 import {pacing,queue} from './ritmo.mjs';
-import {parts,furnish} from './muebles.mjs';
+import {parts,furnish,staging} from './muebles.mjs';
 import {visitor,softwareWalk} from './visita.mjs';
 import {navigator3D} from './movimiento.mjs';
 import {cameraPose,layoutState} from './espacio.mjs';
@@ -18,11 +19,13 @@ export function makeView(canvas,effects=null,book=null){
  const camera=new T.OrthographicCamera(-1,1,1,-1,.1,200);
  const scene=new T.Scene(),group=new T.Group(),sun=new T.DirectionalLight('#fff1da',2.15);
  const fp=new T.PerspectiveCamera(66,1,.035,150);
+ const cycle=gait(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let animating=false;
  const budget=pacing(),gpu=queue(gl);
  let lastPresent=0,previousPose='',lastSize='',presented=false;
  let interior,driver,delay=0,idle=0,dirty=0,destroyed=false;
- let capture=false,moving=false,mode=null,hud=null,preview=false,refine=0,probe=0;
- let tour=null,items=[],item=null,segments=[],show=true,magicFrame=0,magicStart=0,onMove=null;
+ let passes=null,capture=false,moving=false,mode=null,hud=null,preview=false,refine=0,probe=0;
+ let tour=null,fitted=[],items=[],item=null,segments=[],show=true,magicFrame=0,magicStart=0,onMove=null;
  const ctx=effects?.getContext('2d');
  const unit=new T.BoxGeometry(),mats=new Map(),woods=new Map();
  let boxes=[],floors=[],g,p,ax=-.54,tilt=.84,zoom=1,low=true,frame,down,last=1;
@@ -63,6 +66,7 @@ export function makeView(canvas,effects=null,book=null){
   if(p!==project)mode=null;
   p=project;g=geometry;clear();if(!p.closed){draw();return}
   items=furniture??(p.ambiente?furnish(p,g):[]);
+  fitted=staging(p,g,items);
   if(renderer){
    renderer.shadowMap.needsUpdate=true;
    if(walkOnly)return
@@ -114,7 +118,11 @@ export function makeView(canvas,effects=null,book=null){
   if(renderer&&effects&&furniture?.length&&window.requestIdleCallback)delay=setTimeout(warmup,240)
  }
  function prepareInterior(){
-  interior=residence(p,g,show?items:[],()=>{if(tour&&!preview&&!moving&&!destroyed)schedule()});
+  interior=residence(p,g,show?fitted:[],()=>{
+   if(!tour||moving||destroyed||!mode.hd)return;
+   if(preview&&!passes)return;
+   cancelRefine();preview=true;refine=setTimeout(refineWhenReady,90)
+  });
   // El navegador inicia la compilación antes del primer giro.
   for(const tier of [0,2,3]){
    interior.quality(tier);renderer.compile(interior.scene,fp)
@@ -199,16 +207,21 @@ export function makeView(canvas,effects=null,book=null){
   }
   tick(magicStart)
  }
- function draw(k=last){
+ function draw(k=last,defer=false){
   last=k;const W=canvas.clientWidth,H=canvas.clientHeight;if(!W||!H)return;
   lastSize=W+'x'+H;
+  // Los pases diferidos mantienen la última imagen visible, pero se preparan
+  // a la resolución final de reposo.
+  const navigating=moving||(preview&&!defer);
   const ratio=capture?Math.min(2048/Math.max(W,H),Math.sqrt(2359296/(W*H))):
-   renderer&&tour&&(moving||preview)?budget.scale(W,H,devicePixelRatio||1):
-   Math.min(2,(devicePixelRatio||1)*(renderer&&tour?1.24:1),Math.sqrt((tour?1970000:1550000)/(W*H)));
+   renderer&&tour&&navigating?budget.scale(W,H,devicePixelRatio||1):
+   Math.min(2,(devicePixelRatio||1)*(renderer&&tour?1.24:1),Math.sqrt((tour&&renderer?mode.hd?budget.stillPixels:budget.tier<2?295000:610000:1550000)/(W*H)));
   const w=Math.max(1,Math.round(W*ratio)),h=Math.max(1,Math.round(H*ratio));
-  if(canvas.width!==w||canvas.height!==h){
+  function resize(){
+   if(canvas.width===w&&canvas.height===h)return;
    if(renderer)renderer.setSize(w,h,false);else{canvas.width=w;canvas.height=h}
   }
+  if(!defer)resize();
   if(!p?.closed){if(renderer)renderer.clear();else c.clearRect(-1e4,-1e4,2e4,2e4);return}
   const a=Math.abs(Math.sin(ax)),b=Math.abs(Math.cos(ax)),spanX=g.box.w*b+g.box.d*a,spanY=(g.box.d*b+g.box.w*a)*Math.sin(tilt)+(low?1.38:p.h+.3)*Math.cos(tilt);
   const size=Math.max(spanX*H/W,spanY)*1.18/zoom;
@@ -216,22 +229,25 @@ export function makeView(canvas,effects=null,book=null){
    const eye=tour.camera;
    const room=tour.room();hud?.update(room);onMove?.(room,eye);
    const pose=cameraPose(tour,mode,p,g,items,W/H);
+   if(pose.body)pose.step=cycle.step(eye,performance.now(),reduced,!moving);
+   animating=!!pose.step?.active||!!pose.extending;
    if(!renderer){
     const dx=pose.aim[0]-pose.x,dz=pose.aim[2]-pose.z;
     const cam={...pose,yaw:Math.atan2(dz,dx),pitch:pose.shift?eye.pitch:Math.atan2(pose.aim[1]-pose.y,Math.hypot(dx,dz))};
     return softwareWalk(c,w,h,cam,boxes,floors,mode,eye)
    }
-   const shift=pose.shift||0;
-   if(fp.aspect!==W/H||fp.fov!==pose.fov||fp.userData.shift!==shift){
-    fp.aspect=W/H;fp.fov=pose.fov;fp.userData.shift=shift;
+   const shift=pose.shift||0,shoulder=pose.shoulder||0;
+   if(fp.aspect!==W/H||fp.fov!==pose.fov||fp.userData.shift!==shift||fp.userData.shoulder!==shoulder){
+    fp.aspect=W/H;fp.fov=pose.fov;fp.userData.shift=shift;fp.userData.shoulder=shoulder;
     // Desplazamiento óptico vertical sin inclinar las líneas de fuga.
-    if(shift)fp.setViewOffset(W,H,0,shift*H,W,H);
+    if(shift||shoulder)fp.setViewOffset(W,H,shoulder*W,shift*H,W,H);
     else fp.clearViewOffset()
    }
    fp.position.set(pose.x,pose.y,pose.z);
    fp.lookAt(...pose.aim);
-   interior.draw(renderer,fp,pose,eye,mode,moving||preview,preview?0:budget.tier);
-   gpu.submitted();return
+   const result=interior.draw(renderer,fp,pose,eye,mode,navigating,preview?0:budget.tier,
+    defer?{width:w,height:h,resize}:null);
+   gpu.submitted();return result
   }
   if(magicStart)animatePieces(performance.now()-magicStart,w,h,h/size);
   if(!renderer)return soft(w,h,h/size,k);
@@ -249,12 +265,16 @@ export function makeView(canvas,effects=null,book=null){
  function schedule(){if(!dirty)dirty=requestAnimationFrame(()=>{dirty=0;if(!destroyed)draw()})}
  function scale(n){zoom=clamp(zoom*n,.45,4);schedule()}
  function cancelRefine(){
-  clearTimeout(probe);clearTimeout(refine);preview=false;
+  clearTimeout(probe);clearTimeout(refine);passes=null;preview=false;
  }
  function refineWhenReady(){
   if(!tour||destroyed||moving||!renderer)return cancelRefine();
-  if(!gpu.ready()){refine=setTimeout(refineWhenReady,34);return}
-  cancelRefine();draw()
+  if(!gpu.ready()){refine=setTimeout(refineWhenReady,16);return}
+  if(mode.camera===3||budget.tier>=3){cancelRefine();draw();return}
+  if(!passes)passes=draw(last,true);
+  else{passes.shift()();gpu.submitted()}
+  if(passes?.length)refine=setTimeout(refineWhenReady,12);
+  else cancelRefine()
  }
  function firstLook(){
   cancelRefine();lastPresent=0;previousPose='';budget.pause();
@@ -269,7 +289,7 @@ export function makeView(canvas,effects=null,book=null){
   if(!moving)return;
   moving=false;lastPresent=0;budget.pause();
   if(renderer&&mode.hd){
-   cancelRefine();preview=true;refine=setTimeout(refineWhenReady,72)
+   cancelRefine();preview=true;refine=setTimeout(refineWhenReady,budget.wait)
   }else if(!renderer)draw()
  }
  function stop(){driver?.stop();down=null;settle()}
@@ -289,7 +309,7 @@ export function makeView(canvas,effects=null,book=null){
   try{
    draw();
    result=new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.965))
-  }finally{capture=false;mode.hd=previous;schedule()}
+  }finally{capture=false;mode.hd=previous;if(!previous)schedule()}
   const data=await result;
   if(!data||destroyed||target!==tour)return false;
   const link=document.createElement('a');
@@ -310,14 +330,21 @@ export function makeView(canvas,effects=null,book=null){
    if(renderer)renderer.shadowMap.needsUpdate=true
   }
   if(renderer&&enabled&&!interior)prepareInterior();
-  tour=enabled?visitor(p,g,show?items:[],i,mode.closed,()=>mode?.camera===1):null;
+  tour=enabled?visitor(p,g,show&&renderer?fitted:show?items:[],i,mode.closed,()=>mode?.camera===1):null;
   if(tour)firstLook();
   if(tour)hud=controls(canvas,g,mode,{
    looks,photo,stick:(x,y)=>driver?.stick(x,y),gl:!!renderer,eye:()=>tour.camera,
    textiles:i=>items.some(o=>o.room===g.rooms[i]?.n.id&&['bed','dining','sofa','rug'].includes(o.type)),
    hit:(x,y)=>interior?.hit(x,y,fp,mode),
    jump:i=>{mode.camera=0;jump(i)},
-   stop,update(){driver?.stop();cancelRefine();moving=false;draw()}
+   stop,update(){
+    driver?.stop();cancelRefine();moving=false;
+    // Un cambio de luz o de cámara puede ir seguido de otro gesto inmediatamente.
+    if(renderer&&mode.hd&&mode.camera!==3){
+     preview=true;refine=setTimeout(refineWhenReady,Math.max(260,budget.wait))
+    }
+    draw()
+   }
   });
   if(tour)driver=navigator3D(tour,now=>{
    if(mode.camera===3)mode.camera=0;
@@ -326,12 +353,12 @@ export function makeView(canvas,effects=null,book=null){
    const {x,z,yaw,pitch}=tour.camera;
    // En una pared no hay fotogramas nuevos que presentar.
    const pose=x+' '+z+' '+yaw+' '+pitch;
-   if(presented&&pose===previousPose)return true;
+   if(presented&&pose===previousPose&&!animating)return false;
 
    if(lastPresent)budget.sample(now-lastPresent);
    previousPose=pose;lastPresent=now;presented=true;
-   draw();return true
-  },settle,()=>mode.pace,()=>{
+   draw();return animating
+  },settle,()=>mode.pace*(mode.camera===1?.79:1),()=>{
    if(preview)cancelRefine();
    const ready=gpu.ready(moving&&presented);
    if(!ready&&!moving)budget.probe(0,false);
@@ -348,7 +375,10 @@ export function makeView(canvas,effects=null,book=null){
  const visibility=()=>{if(document.hidden)stop()};
  document.addEventListener('visibilitychange',visibility);
  const observer=new ResizeObserver(()=>{
-  if(!destroyed&&lastSize!==canvas.clientWidth+'x'+canvas.clientHeight)draw()
+  if(!destroyed&&lastSize!==canvas.clientWidth+'x'+canvas.clientHeight){
+   if(passes)passes=null;
+   draw()
+  }
  });observer.observe(canvas);
  return {build,rise,scale,magic,walk,stop,
   press:k=>driver?.press(k),release:k=>driver?.release(k),scroll:n=>driver?.scroll(n),

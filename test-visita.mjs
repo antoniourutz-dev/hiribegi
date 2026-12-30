@@ -104,3 +104,36 @@ assert.equal(frames,0);assert.ok(travel>0&&travel<.10);
 ok=true;next(time+500);assert.equal(frames,1);
 assert.ok(travel<.10);nav.stop();
 console.log('Gesto breve conservado con 500 ms de demora sin atravesar la habitación.');
+
+import {stride,gait} from './web/paso.mjs';
+for(let j=0;j<1000;j++){
+ const phase=j/1000,s=stride(phase,1);
+ for(const l of s.legs){
+  const y=s.rise-.415*(Math.cos(l.thigh)+Math.cos(l.thigh+l.knee))*Math.cos(l.bank);
+  const z=-.415*(Math.sin(l.thigh)+Math.sin(l.thigh+l.knee));
+  assert.ok(Math.abs(y-l.y)<1e-6&&Math.abs(z-l.z)<1e-6);
+  assert.ok(l.y>=.087&&l.y<.227&&l.knee>0&&l.knee<1.37);
+  const t=(phase+(l.side===1?.5:0))%1;
+  if(t<=.54)assert.ok(Math.abs(z+1.12*t-.3024)<1e-6)
+ }
+}
+for(const hz of [24,30,60,90,120,144]){
+ const cycle=gait(),eye={x:0,z:0,pitch:0,yaw:0};
+ let pose=cycle.step(eye,0);
+ assert.equal(pose.active,false);
+ for(let i=1;i<=hz;i++){
+  eye.x=1.12*i/hz;pose=cycle.step(eye,i*1000/hz)
+ }
+ assert.ok(pose.active&&Math.abs(pose.legs[0].z-.3024)<1e-5);
+ for(let i=1;i<=hz;i++)pose=cycle.step(eye,1000+i*1000/hz);
+ assert.ok(!pose.active);
+ eye.x-=3;assert.ok(!cycle.step(eye,2060).active);
+ eye.yaw=.125;assert.ok(cycle.step(eye,2100).active);
+ assert.ok(!cycle.step(eye,2120,true).active)
+}
+const pressure=pacing();pressure.probe(170,false);
+for(let i=0;i<5;i++)pressure.sample(63);
+assert.ok(pressure.slow&&pressure.stillPixels<500000);
+for(let i=0;i<46;i++)pressure.sample(16);
+assert.ok(!pressure.slow&&pressure.tier===1);
+console.log('Apoyo, recuperación, giro y cambios de velocidad comprobados con 1000 fases de marcha.');

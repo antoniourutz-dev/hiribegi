@@ -1,7 +1,7 @@
 import * as T from './three.module.min.js';
 const source=name=>new URL('./materiales/'+name,import.meta.url).href;
 export function equipment(scene,items,uniforms,refresh,g){
- let dead=false,ready=false,loading=null;
+ let dead=false,ready=false,loading=null,pending=false,published=false;
  const group=new T.Group(),sky=new T.HemisphereLight(0xfffaf4,0xab9d8c,2.1),sun=new T.DirectionalLight(0xffedd7,1.88);
  sun.position.set(-4,7,3);group.visible=false;scene.add(group,sky,sun);
  const resources=new Set(),chairs=new Map(),swatches=[0xffffff,0xecd6b6,0xc66636,0x406d91];
@@ -59,11 +59,13 @@ export function equipment(scene,items,uniforms,refresh,g){
   const view=surface.loadAsync(source('patio.webp')).then(tex=>{
    tex.flipY=false;texture(tex);if(dead)release();return tex
   });
-  const [outside,...settled]=await Promise.allSettled([view,...pics,...jobs]);if(dead)return;
+  const [outside,...settled]=await Promise.allSettled([view,...pics,...jobs]);
+  await uniforms.tiles.value.userData.patterns;
+  if(dead)return;
   if(outside.status==='fulfilled'){
    const t=outside.value,tiles=uniforms.tiles.value,canvas=tiles.image,ctx=canvas.getContext('2d'),d=canvas.width/3;
-   ctx.save();ctx.resetTransform();ctx.drawImage(t.image,0,d*2,d,d);ctx.restore();tiles.needsUpdate=true;
-   uniforms.street.value=t;uniforms.streetReady.value=1
+   ctx.save();ctx.resetTransform();ctx.drawImage(t.image,0,d*2,d,d);ctx.restore();
+   uniforms.street.value=t
   }
   if(settled.slice(0,2).every(t=>t.status==='fulfilled')){
    const oak=settled[0].value,stone=settled[1].value;
@@ -71,11 +73,11 @@ export function equipment(scene,items,uniforms,refresh,g){
    const tiles=uniforms.tiles.value,canvas=tiles.image,ctx=canvas.getContext('2d'),d=canvas.width/3;
    ctx.save();ctx.setTransform(1,0,0,-1,0,d);
    ctx.drawImage(oak.image,2*d,0,d,d);ctx.drawImage(stone.image,d,-d,d,d);
-   ctx.restore();tiles.needsUpdate=true;
-   uniforms.hardwood.value=oak;uniforms.terrazzo.value=stone;uniforms.surfaceReady.value=1
+   ctx.restore();
+   uniforms.hardwood.value=oak;uniforms.terrazzo.value=stone
   }
   ready=settled.slice(2).every(t=>t.status==='fulfilled');
-  refresh()
+  pending=true;refresh()
  }
  return {load(){
   if(dead)return;
@@ -88,8 +90,14 @@ export function equipment(scene,items,uniforms,refresh,g){
   let root=hit.object;
   while(root.parent&&root.parent!==group)root=root.parent;
   return {distance:hit.distance,...root.userData}
- },show(enabled,state,visibleRooms){
-  const visible=enabled&&ready;group.visible=visible;
+ },show(enabled,state,visibleRooms,moving){
+  // No subir mapas ni sustituir sillas en mitad de un giro.
+  if(pending&&!moving){
+   uniforms.surfaceReady.value=uniforms.hardwood.value?1:0;
+   uniforms.streetReady.value=uniforms.street.value?1:0;
+   pending=false;published=true;uniforms.tiles.value.needsUpdate=true
+  }
+  const visible=enabled&&ready&&published;group.visible=visible;
   if(visible){
    for(const wrap of group.children)wrap.visible=!visibleRooms||visibleRooms.test(wrap.userData.bounds,wrap.userData.room);
    for(const [i,m] of chairs){

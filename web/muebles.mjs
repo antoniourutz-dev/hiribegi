@@ -121,3 +121,28 @@ export function parts(f,add){
   else{b(.04,0,.48,.23,.165,.04,accent);b(0,.01,.52,.245,.15,.025,linen)}
  }
 }
+
+// Accesorios de la visita. No se escriben en el plano ni cambian el presupuesto.
+export function staging(p,g,items){
+ const placed=items.slice();
+ for(const sofa of items){
+  if(sofa.type!=='sofa'||sofa.w<1.38)continue;
+  const r=g.rooms.find(r=>r.n.id===sofa.room);
+  if(!r)continue;
+  const c=Math.cos(sofa.a),s=Math.sin(sofa.a);
+  for(const side of [1,-1]){
+   const u=side*(sofa.w/2+.34),v=-.068;
+   const x=sofa.x+c*u-s*v,z=sofa.z+s*u+c*v,center=[x,z];
+   if(!inside(r.poly,center)||p.voids?.some(h=>inside(h,center)))continue;
+   if(g.walls.some(e=>{
+    const q=near(e,center);
+    return q.dist<.28+(p.th+.048)/2||e.holes.some(h=>h.kind!=='window'&&q.dist<1.14&&q.t>h.a-.56&&q.t<h.b+.56)
+   }))continue;
+   if(p.posts.some(([a,b,w,d])=>Math.abs(x-a)<w/2+.3&&Math.abs(z-b)<(d||w)/2+.3))continue;
+   const prop={x,z,a:sofa.a,type:'reading',room:sofa.room,style:sofa.style,w:.51,d:.51,W:.51,D:.51};
+   if(placed.some(f=>f.type!=='rug'&&overlap(prop,f,.05)))continue;
+   placed.push(prop);break
+  }
+ }
+ return placed
+}

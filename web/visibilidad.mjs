@@ -78,7 +78,8 @@ export function visibility(T,g,H,geo,ranges,split){
  function select(models,low){
   let change=low!==short;short=low;
   for(const r of ranges){
-   const active=!(models&&r.proxy)&&view.test(r.bounds,r.room);
+   const active=!(models&&r.proxy)&&!(low&&r.fine)&&
+    (view.test(r.bounds,r.room)||(r.other>=0&&view.test(r.bounds,r.other)));
    if(active!==r.visible){r.visible=active;change=true}
   }
   if(change){

@@ -8,11 +8,15 @@ const levels=[
  {scale:1,pixels:1780000}
 ];
 export function pacing(){
- let level=2,cost=0,good=0;
+ let level=2,cost=0,good=0,load=0,slow=false;
  return {
   get tier(){return level},
+  get slow(){return slow},
+  // No cambiar continuamente el tamaño de los buffers. Solo al superar un umbral sostenido.
+  get wait(){return slow?690:level===0?460:level===1?260:110},
+  get stillPixels(){return slow?420000:[680000,1024000,1510000,1970000,1970000][level]},
   scale(w,h,dpr){
-   const {scale,pixels}=levels[level];
+   const {scale,pixels}=slow?{scale:.41,pixels:76000}:levels[level];
    return Math.min(scale*Math.min(dpr,1.45),Math.sqrt(pixels/(w*h)))
   },
   probe(elapsed,ready){
@@ -21,12 +25,17 @@ export function pacing(){
   },
   sample(dt){
    if(dt<=0||dt>900)return;
+   if(level===0){
+    load=Math.min(8,Math.max(0,load+(dt>42?2:dt<24?-1:0)));
+    if(load>=6)slow=true;
+    if(!load&&good>=20)slow=false
+   }
    cost=Math.max(0,cost+(dt>55?4:dt>29?2:-1));
    good=dt<21?good+1:0;
    if(cost>=4){
     level=Math.max(0,level-(dt>62?2:1));good=cost=0
    }else if(good>=(level<2?36:90)){
-    level=Math.min(level+1,levels.length-1);cost=good=0
+    level=Math.min(level+1,levels.length-1);cost=good=load=0;slow=false
    }
   },
   pause(){good=cost=0}

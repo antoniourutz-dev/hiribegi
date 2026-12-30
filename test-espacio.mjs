@@ -69,3 +69,29 @@ assert.ok(!view.test(new T.Box3(new T.Vector3(.2,0,4.7),new T.Vector3(.4,1,5)),1
 view.update(cam,new Set([d.h]));assert.ok(!view.seen.has(1));
 cam.lookAt(3.8,1.54,0);view.update(cam,state.closed);assert.ok(!view.seen.has(1));
 console.log('Cámara descentrada, campo de visión y oclusión por puertas correctos.');
+
+import {furnish,staging} from './web/muebles.mjs';
+const roomItems=furnish(p,g);
+const furnished=staging(p,g,roomItems);
+const lamp=furnished.find(f=>f.type==='reading');
+assert.ok(lamp&&!roomItems.includes(lamp));
+assert.ok(!staging({...p,posts:[[lamp.x,lamp.z,.23,.23]]},g,roomItems).some(f=>f.type==='reading'));
+const behindDoor=visitor(p,g,[],1,state.closed,()=>true);
+Object.assign(behindDoor.camera,{x:3.8,z:3.64,yaw:Math.PI/2});
+assert.equal(behindDoor.boom(Math.PI/2,2),2);
+state.closed.add(d.h);
+assert.ok(behindDoor.boom(Math.PI/2,2)<.6);
+state.closed.delete(d.h);
+const wallLens=visitor({...p,posts:[[3.8,2.52,.25,.3]]},g,[],1,state.closed,()=>true);
+Object.assign(wallLens.camera,behindDoor.camera);
+assert.ok(wallLens.boom(Math.PI/2,2)<1);
+for(let i=0;i<360;i++){
+ const yaw=i*Math.PI/180;
+ behindDoor.camera.yaw=yaw;
+ state.camera=1;
+ const frame=cameraPose(behindDoor,state,p,g,[],.49);
+ assert.ok(frame.reach<=behindDoor.boom(yaw,3)+.001);
+ assert.ok(frame.y>0&&frame.y<p.h&&frame.shoulder>0);
+}
+assert.equal(JSON.stringify(p),saved);
+console.log('Seguimiento en 360°, puerta abierta y cerrada, columnas y colocación de la lámpara verificados.');

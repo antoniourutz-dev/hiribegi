@@ -32,7 +32,7 @@ export function visitor(p,g,items,start=0,closed=new Set(),follow=()=>false){
   const r=g.rooms[index],q=r.at;
   let best=-Infinity,at=q,angle=0;
   const walls=g.walls.filter(e=>e.r===r||e.s===r);
-  const furniture=items.filter(o=>o.room===r.n.id&&!['night','plant','coffee','rug'].includes(o.type));
+  const furniture=items.filter(o=>o.room===r.n.id&&!['night','reading','plant','coffee','rug'].includes(o.type));
   const hero=furniture[0];
   const target=hero?[hero.x,hero.z]:walls.find(w=>w.holes.length)?.holes[0]?.p||r.at;
   const sight=([x,z])=>{
@@ -73,8 +73,40 @@ export function visitor(p,g,items,start=0,closed=new Set(),follow=()=>false){
   }
  }
  function look(yaw,pitch){camera.yaw+=yaw;camera.pitch=clamp(camera.pitch+pitch,-1.15,.85)}
+ // Recortar el brazo de la cámara contra prismas orientados en planta.
+ // Las jambas tienen grosor incluso al girar justo en un umbral.
+ const panels=[];
+ for(const e of g.walls){
+  const cut=(a,b,h)=>{
+   if(b>a)panels.push({e,a:a-.098,b:b+.098,h,half:p.th*.5+(e.s?.08:.105)})
+  };
+  let at=0;
+  if(e.s)for(const h of e.holes.slice().sort((a,b)=>a.a-b.a)){
+   if(h.kind!=='door'&&h.kind!=='open')continue;
+   cut(at,h.a);cut(h.a,h.b,h);at=h.b
+  }
+  cut(at,e.len)
+ }
+ function boom(yaw,max){
+  const {x,z}=camera,u=-Math.cos(yaw),v=-Math.sin(yaw);
+  let nearest=max;
+  function clip(x,z,dx,dz,a,b,h){
+   if(Math.abs(dx)<1e-8){if(x<a||x>b)return;dx=1e-9}
+   if(Math.abs(dz)<1e-8){if(Math.abs(z)>h)return;dz=1e-9}
+   const x0=(a-x)/dx,x1=(b-x)/dx,z0=(-h-z)/dz,z1=(h-z)/dz;
+   const enter=Math.max(0,Math.min(x0,x1),Math.min(z0,z1));
+   if(enter<nearest&&enter<=Math.min(Math.max(x0,x1),Math.max(z0,z1)))nearest=enter
+  }
+  for(const {e,a,b,h,half} of panels){
+   if(h&&!closed.has(h))continue;
+   const dx=x-e.a[0],dz=z-e.a[1];
+   clip(e.u*dx+e.v*dz,e.u*dz-e.v*dx,u*e.u+v*e.v,v*e.u-u*e.v,a,b,half)
+  }
+  for(const [bx,bz,w,d] of blockers)clip(x-bx,z-bz,u,v,-w+.036,w-.036,d-.036);
+  return nearest
+ }
  go(start);
- return {camera,go,move,look,clear,room:()=>g.rooms.findIndex(r=>inRoom(r,[camera.x,camera.z]))}
+ return {camera,go,move,look,clear,boom,room:()=>g.rooms.findIndex(r=>inRoom(r,[camera.x,camera.z]))}
 }
 
 // Proyección con recorte del plano cercano para los navegadores sin WebGL 2.
@@ -110,11 +142,6 @@ export function softwareWalk(ctx,w,h,eye,boxes,floors,mode,person){
  let cache=baked.get(boxes);
  if(!cache){cache=surfaces(boxes);baked.set(boxes,cache)}
  const faces=[],extra=[];
- if(eye.body){
-  const {x,z,yaw}=person;
-  const part=(y,w,d,h,color)=>extra.push({x,z,angle:yaw,w,d,y,h,color});
-  part(.06,.24,.31,.82,'#364755');part(.87,.285,.44,.55,'#ac5934');part(1.43,.215,.21,.264,'#62412e')
- }
  for(const {e,h} of mode.doors)if(mode.closed.has(h))extra.push({x:h.p[0],z:h.p[1],angle:Math.atan2(e.v,e.u),w:h.width,d:.056,y:0,h:2.06,color:'#b68757'});
  for(const face of extra.length?[...cache,...surfaces(extra)]:cache){
   if(eye.cut&&face.y>2.2)continue;
@@ -127,6 +154,39 @@ export function softwareWalk(ctx,w,h,eye,boxes,floors,mode,person){
  faces.sort((a,b)=>b.key-a.key);
  const r=mode.rooms[mode.room];
  for(const face of faces)render(face.q,r.blind&&face.color==='#acdae3'?'#9c8a77':face.color,face.shade)
+ if(eye.body&&eye.step){
+  // Mismo ciclo articulado al recorrer el plano con el proyector de Canvas.
+  const {heading,legs,rise,sway}=eye.step,S=Math.sin(heading),C=Math.cos(heading);
+  const local=(x,y,z=0)=>[person.x+C*x+S*z,person.z-S*x+C*z,y];
+  function stroke(A,B,r,t,color){
+   const a=transform(A),b=transform(B);
+   if(a[2]<near||b[2]<near)return;
+   const x=w/2+F*a[0]/a[2],y=h/2+F*a[1]/a[2];
+   const u=w/2+F*b[0]/b[2],v=h/2+F*b[1]/b[2];
+   const angle=Math.atan2(v-y,u-x)+Math.PI/2;
+   ctx.fillStyle=color;ctx.beginPath();
+   ctx.arc(x,y,r*F/a[2],angle,angle+Math.PI);
+   ctx.arc(u,v,t*F/b[2],angle+Math.PI,angle+Math.PI*2);ctx.fill()
+  }
+  for(const l of legs){
+   const x=l.side*.091,leg=local(x+sway,rise);
+   const knee=local(x+sway*.5,rise-.415*Math.cos(l.thigh),-.415*Math.sin(l.thigh));
+   const foot=local(x,l.y,l.z);
+   stroke(leg,knee,.085,.062,'#293744');
+   stroke(knee,foot,.062,.047,'#35424c');
+   stroke(foot,local(x,l.y-.019,l.z+.11),.053,.052,'#efebe4')
+  }
+  stroke(local(sway,rise+.155),local(0,rise+.403),.143,.161,'#698594');
+  for(const l of legs){
+   const x=l.side*.215,shoulder=local(x,rise+.455),z=-.29*Math.sin(l.arm);
+   const elbow=local(x*1.1,rise+.455-.29*Math.cos(l.arm),z);
+   const wrist=local(x*1.16,rise+.155-.29*Math.cos(l.arm+l.elbow),z-.29*Math.sin(l.arm+l.elbow));
+   stroke(shoulder,elbow,.064,.053,'#758f9c');stroke(elbow,wrist,.042,.026,'#bf815c');
+   stroke(wrist,[wrist[0],wrist[1]-.08,wrist[2]],.025,.032,'#c68660')
+  }
+  stroke(local(0,rise+.502),local(0,rise+.69),.056,.065,'#bc8461');
+  stroke(local(0,rise+.682),local(0,rise+.738),.081,.093,'#392b22')
+ }
  if(mode.time||r.light||r.blind){
   ctx.fillStyle=mode.time===2?(r.light?'#76422135':'#0a1a46b4'):mode.time===1?'#e98f4138':r.light?'#ffbf561e':'#26253938';ctx.fillRect(0,0,w,h)
  }

@@ -108,30 +108,32 @@ export function cameraPose(tour,state,p,g,items,aspect){
   return {x,y,z,aim:[x+c,y+Math.tan(pitch-bias),z+s],fov:lens,shift}
  }
  // Cámara de seguimiento con una sonda entre la espalda y el objetivo.
- let reach=.025;
- const wish=clamp(2.07-pitch*.7,1.18,2.46);
- for(let d=.09;d<wish;d+=.075){
-  const q=[x-c*d,z-s*d];
-  if(!tour.clear(q)){
-   let high=d;
-   for(let j=0;j<5;j++){
-    const m=(reach+high)/2;
-    if(tour.clear([x-c*m,z-s*m]))reach=m;else high=m
+ const wish=clamp(2.36-pitch*.6,1.53,2.64);
+ const available=tour.boom(yaw,wish),now=performance.now();
+ let reach=available;
+ if(state.follow){
+  const dt=clamp(now-state.follow.at,1,80);
+  const ahead=clamp((yaw-state.follow.yaw)*125/dt,-.36,.36);
+  // Anticipar las esquinas antes de que el objetivo choque contra el marco.
+  if(Math.abs(ahead)>.005){
+   for(const t of [.33,.67,1]){
+    const distance=tour.boom(yaw+t*ahead,wish);
+    reach=Math.min(reach,distance+(available-distance)*t*.83)
    }
-   break
   }
-  reach=d;
-  if(d+.075>=wish&&tour.clear([x-c*wish,z-s*wish]))reach=wish
+  if(reach>state.follow.reach)
+   reach=state.follow.reach+Math.min(dt*.0048,(reach-state.follow.reach)*(1-Math.exp(-dt/96)))
  }
- // El retroceso se frena al alejarse de obstáculos, pero nunca atraviesa un muro.
- const now=performance.now();
- if(state.follow&&reach>state.follow.reach){
-  const dt=Math.max(0,Math.min(52,now-state.follow.at));
-  reach=state.follow.reach+Math.min(dt*.0036,(reach-state.follow.reach)*(1-Math.exp(-dt/95)))
- }
- state.follow={at:now,reach};
- const lift=clamp(1.92+Math.max(0,1.3-reach)*.52-pitch*.48,1.43,p.h-.115);
- return {x:x-c*reach,y:lift,z:z-s*reach,aim:[x+.6*c,1.05+pitch*.94,z+.6*s],fov:clamp(fov+10,72,93),body:true,reach}
+ const extending=available-reach>.006;
+ if(!extending)reach=available;
+ state.follow={at:now,reach,yaw};
+ // En un pasillo el objetivo se eleva sobre el hombro y sigue mirando al frente.
+ const near=clamp((1.66-reach)/1.44,0,1),blend=near*near*(3-2*near);
+ const lift=clamp(1.81+.245*blend-pitch*.4,1.42+.5*blend,p.h-.12);
+ const look=clamp((1.01-lift)/2.37+.73*pitch,-1.34,.48);
+ const aim=look*(1-blend)+(-.26+.89*pitch)*blend;
+ return {x:x-c*reach,y:lift,z:z-s*reach,aim:[x+c,lift+aim*(1+reach),z+s],
+  fov:clamp(fov+4+blend*9,64,95),shoulder:clamp(.10*aspect,.04,.16),body:true,reach,extending}
 }
 export function lineOfSight(g,eye,dir){
  let best=Infinity,hit=null;

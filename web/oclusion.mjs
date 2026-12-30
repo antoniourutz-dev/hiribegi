@@ -36,9 +36,9 @@ export function contacts(u){
  Object.assign(u,{cameraDepth:{value:target.depthTexture},detail:{value:0},
   projection:{value:new T.Vector4()},zRange:{value:new T.Vector2()}});
  return {
-  bake(renderer,scene,camera,enabled){
+  bake(renderer,scene,camera,enabled,size=renderer.domElement){
    u.detail.value=0;if(!enabled)return;
-   const W=renderer.domElement.width,H=renderer.domElement.height;
+   const W=size.width,H=size.height;
    const k=Math.min(1,930/Math.max(W,H));
    target.setSize(Math.max(1,Math.round(W*k)),Math.max(1,Math.round(H*k)));
    const old=renderer.getRenderTarget(),prior=scene.overrideMaterial;

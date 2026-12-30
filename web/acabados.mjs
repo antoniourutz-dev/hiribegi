@@ -1,3 +1,4 @@
+import {patterns} from './tramas.mjs';
 // Texturas propias, en un solo atlas. Generación determinista fuera del bucle de cámara.
 import * as T from './three.module.min.js';
 const tile=512;
@@ -17,46 +18,37 @@ function paper(k,x,y,w,h,color){k.fillStyle=color;k.fillRect(x,y,w,h)}
 function oval(k,x,y,w,h,color,angle=0){
  k.fillStyle=color;k.beginPath();k.ellipse(x,y,w,h,angle,0,Math.PI*2);k.fill()
 }
-let master;
+let master,ready;
+function prepare(k){
+ const apply=layers=>{
+  for(const {id,bytes} of layers)k.putImageData(new ImageData(bytes,tile,tile),id%3*tile,Math.floor(id/3)*tile)
+ };
+ return new Promise(resolve=>{
+  let worker,timeout;
+  const finish=layers=>{
+   clearTimeout(timeout);worker?.terminate();apply(layers);resolve()
+  };
+  const fallback=()=>finish(patterns());
+  try{
+   worker=new Worker(new URL('./tramas.mjs',import.meta.url),{type:'module'});
+   worker.onmessage=e=>finish(e.data);
+   worker.onerror=fallback;
+   timeout=setTimeout(fallback,9000)
+  }catch{fallback()}
+ })
+}
+function surface(){
+ const tex=map(master);
+ tex.userData.patterns=ready;
+ return tex
+}
 export function finishes(){
- if(master)return map(master);
+ if(master)return surface();
  const k=canvas(3*tile),rand=random(93);
  const start=i=>{k.setTransform(1,0,0,1,(i%3)*tile,Math.floor(i/3)*tile);k.save();k.beginPath();k.rect(0,0,tile,tile);k.clip()};
- for(const id of [0,1,2,3,4,5,8]){
-  start(id);
-  const a=k.createImageData(tile,tile),bytes=a.data;
-  const wood=id===1||id===2;
-  for(let y=0;y<tile;y++){
-   let grade=1,grain=0;
-   for(let x=0;x<tile;x++){
-    let v=241+(rand()-.5)*8;
-    if(wood){
-     const plank=id===2?y>>5:0,dx=id===2?(x+plank*127)%256:x;
-     if(!x||!dx){grade=id===2?1+.075*Math.sin(plank*411+Math.floor((x+plank*127)/256)*23):1}
-     const z=y+2.6*Math.sin(x*.021+plank*3)+1.2*Math.sin(x*.044+y*.037);
-     grain=.92*grain+(rand()-.5)*7;
-     const vein=Math.sin(z*1.52+1.6*Math.sin(z*.29)+.5*Math.sin(x*.062));
-     v=(218+grain+5*Math.sin(z*.36)+8*vein-10*Math.pow(Math.max(0,vein),8)+(rand()-.5)*12)*grade;
-     if(id===2&&(dx===0||!(y%32)))v*=.72;
-     if(id===2&&(dx===1||y%32===1))v*=1.08
-    }else if(id===3||id===8){
-     v=226+((x+y)%2?10:-10)+Math.sin(x*1.64)*5+Math.cos(y*1.75)*8+(rand()-.5)*32;
-     if(id===8){
-      const edge=Math.min(x,y,511-x,511-y);
-      if(edge<14||edge>23&&edge<27||Math.abs((Math.abs(x-256)+Math.abs(y-256))%104-52)<2)v*=.8
-     }
-    }else if(id===4||id===5){
-     const t=Math.sin(x*.014+y*.028+Math.sin(y*.037))*.55+Math.sin(x*.064-y*.04)*.17;
-     v=234+t*11+(rand()-.5)*15;
-     if(id===4&&(x%128<2||y%128<2))v=165;
-     if(id===5&&Math.abs(t)<.02)v-=23
-    }
-    const i=(y*tile+x)*4;
-    bytes[i]=v;bytes[i+1]=v;bytes[i+2]=v;bytes[i+3]=255
-   }
-  }
-  k.putImageData(a,id%3*tile,Math.floor(id/3)*tile);k.restore()
- }
+ paper(k,0,0,tile*3,tile*3,'#eeeeed');
+ const grain=random(27);
+ for(let i=0;i<320;i++)paper(k,tile+grain()*tile,grain()*tile,tile*grain(),1,'#88602b19');
  // Fondo panorámico ilustrativo. No representa las vistas reales de la dirección.
  start(6);
  const sky=k.createLinearGradient(0,0,0,460);
@@ -83,7 +75,7 @@ export function finishes(){
  oval(k,150,445,241,213,'#d7ad74');oval(k,413,398,220,172,'#617c75',-.53);
  oval(k,335,526,318,172,'#314e4c',.41);
  for(let i=0;i<10;i++){k.beginPath();k.arc(130,192,50+i*7,3.2,6.29);k.strokeStyle='#967252';k.lineWidth=2;k.stroke()}
- k.restore();master=k;return map(k)
+ k.restore();master=k;ready=prepare(k);return surface()
 }
 
 // Se hornean una vez las sombras de contacto y la luz que entra por cada ventana.

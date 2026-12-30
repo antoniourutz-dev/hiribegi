@@ -166,12 +166,33 @@ export function decorate(f,emit,H){
   }
   return
  }
+ // Pantalla de lino, gres esmaltado y casquillo de latón.
+ function lamp(y,r){
+  drum(0,0,y,.142,.017,'#634931');
+  add(0,0,y+.016,.174,.174,.204,'#668178',5,0,.53,0,0,'sphere');
+  drum(0,0,y+.197,.063,.029,brass);
+  drum(0,0,y+.221,.022,.097,'#a87840');
+  add(0,0,y+.26,r,r,r*.655,'#f7e6c6',3,0,2.4,0,0,'shade');
+  for(const [dy,w] of [[.26,r+.003],[.256+r*.655,r*.734]])drum(0,0,y+dy,w,.006,'#b59266');
+  drum(0,0,y+.257+r*.655,r*.722,.006,'#fbeac8');
+  drum(0,0,y+.26+r*.655,.027,.014,brass)
+ }
+ if(type==='reading'){
+  add(0,0,.008,.342,.342,.036,wood,1,0,.25,0,0,'round');
+  add(0,0,.043,.19,.19,.395,'#a06d44',1,0,.19,0,0,'pot');
+  for(let i=0;i<24;i++){
+   const k=i*Math.PI/12;
+   drum(Math.cos(k)*.088,Math.sin(k)*.088,.053,.013,.377,'#935e39')
+  }
+  drum(0,0,.432,.42,.019,brass);
+  add(0,0,.449,.51,.51,.041,wood,1,0,.32,0,0,'round');
+  add(0,0,.488,.495,.495,.013,stone,5,0,.44,0,0,'round');
+  lamp(.502,.352);return
+ }
  if(type==='night'||type==='side'){
   add(0,0,.05,w,d,.456,wood,1,.021);
   for(const j of [.066,.283]){add(0,d*.485,j,w-.019,.027,.207,linen);drum(0,d*.52,j+.07,.04,.044,brass)}
-  drum(0,0,.51,.168,.03,ink);drum(0,0,.54,.028,.218,brass);
-  add(0,0,.702,.245,.245,.19,'#fff1c8',3,0,2,0,0,'pot');
-  drum(0,0,.891,.246,.007,brass);
+  lamp(.507,.305);
   return
  }
  if(type==='media'){
