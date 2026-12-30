@@ -1,4 +1,5 @@
 // Traducción en memoria de la geometría del atlas. Conserva los muebles editados.
+import {localBook} from './ambientes.mjs';
 import {makeView} from './maqueta.mjs';
 import {directions} from './movimiento.mjs';
 import {line,point,bounds} from './trazo.mjs';
@@ -54,7 +55,7 @@ export function mountTour(data,roomId){
  const close=()=>{if(dead)return;dead=true;for(const f of cleanups)f();view?.destroy();el.remove()};
  const index=id=>Math.max(0,id?g.rooms.findIndex(r=>r.n.id===id):g.rooms.findIndex(r=>['live','day'].includes(r.n.kind)));
  try{
-  view=makeView(c);
+  view=makeView(c,null,localBook([data.project.unitName,data.project.tree?.id,data.project.source,data.outlineM]));
   const a=map.getContext('2d'),b=g.box,scale=216/Math.max(b.w,b.d);
   map.width=Math.round(b.w*scale)+14;map.height=Math.round(b.d*scale)+14;
   function paint(i,eye){
@@ -76,7 +77,7 @@ export function mountTour(data,roomId){
   listen(window,'blur',stop);
   listen(document,'visibilitychange',stop);
   listen(window,'keydown',e=>{
-   const k=directions[e.key.toLowerCase()];if(!k||blocked()||e.ctrlKey||e.altKey||e.metaKey)return;
+   const k=directions[e.key.toLowerCase()];if(e.composedPath()[0]?.matches?.('input,textarea')||!k||blocked()||e.ctrlKey||e.altKey||e.metaKey)return;
    e.preventDefault();e.stopPropagation();view.press(k)
   },true);
   listen(window,'keyup',e=>view.release(directions[e.key.toLowerCase()]),true);
@@ -91,7 +92,7 @@ export function mountTour(data,roomId){
   const tap=k=>{view.press(k);const id=setTimeout(()=>{if(!dead&&![...held.values()].some(t=>t.k===k))view.release(k);timers.delete(id)},120);timers.add(id)};
   const direction=e=>buttons[e.target.closest('[data-go]')?.dataset.go];
   listen(studio,'pointerdown',e=>{
-   const k=direction(e);if(!k||blocked())return;
+   const k=direction(e);if(e.composedPath()[0]?.matches?.('input,textarea')||!k||blocked())return;
    const target=e.target.closest('button');
    e.preventDefault();target.setPointerCapture(e.pointerId);
    held.set(e.pointerId,{k,start:performance.now()});view.press(k)

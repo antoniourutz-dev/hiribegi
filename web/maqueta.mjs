@@ -2,13 +2,14 @@ import {parts,furnish} from './muebles.mjs';
 import {visitor,softwareWalk} from './visita.mjs';
 import {navigator3D} from './movimiento.mjs';
 import {cameraPose,layoutState} from './espacio.mjs';
+import {collection,applyLook} from './ambientes.mjs';
 import {controls} from './explorar.mjs';
 import {residence} from './realismo.mjs';
 import * as T from './three.module.min.js';
 import {point,clamp,colors} from './trazo.mjs';
 
 // All geometry uses metres. The orthographic camera looks down on the XZ floor.
-export function makeView(canvas,effects=null){
+export function makeView(canvas,effects=null,book=null){
  const opts={antialias:true,powerPreference:'high-performance',alpha:true,preserveDrawingBuffer:false};
  const gl=canvas.getContext('webgl2',opts);
  const renderer=gl?new T.WebGLRenderer({...opts,canvas,context:gl}):null;
@@ -17,7 +18,7 @@ export function makeView(canvas,effects=null){
  const scene=new T.Scene(),group=new T.Group(),sun=new T.DirectionalLight('#fff1da',2.15);
  const fp=new T.PerspectiveCamera(66,1,.035,150);
  let interior,driver,delay=0,idle=0,slow=0,scaleFactor=1,dirty=0,destroyed=false;
- let motionScale=.7,stable=0,moving=false,mode=null,hud=null,preview=false,refine=0,fence=null;
+ let capture=false,motionScale=.7,stable=0,moving=false,mode=null,hud=null,preview=false,refine=0,fence=null;
  let tour=null,items=[],item=null,segments=[],show=true,magicFrame=0,magicStart=0,onMove=null;
  const ctx=effects?.getContext('2d');
  const unit=new T.BoxGeometry(),mats=new Map(),woods=new Map();
@@ -196,7 +197,8 @@ export function makeView(canvas,effects=null){
  }
  function draw(k=last){
   last=k;const W=canvas.clientWidth,H=canvas.clientHeight;if(!W||!H)return;
-  const ratio=Math.min(2,window.devicePixelRatio||1,Math.sqrt((tour?1900000:1550000)/(W*H)))*(tour?scaleFactor:1);
+  const ratio=capture?Math.min(2048/Math.max(W,H),Math.sqrt(2359296/(W*H))):
+   Math.min(2,window.devicePixelRatio||1,Math.sqrt((tour?1900000:1550000)/(W*H)))*(tour?scaleFactor:1);
   const w=Math.max(1,Math.round(W*ratio)),h=Math.max(1,Math.round(H*ratio));
   if(canvas.width!==w||canvas.height!==h){
    if(renderer)renderer.setSize(w,h,false);else{canvas.width=w;canvas.height=h}
@@ -266,9 +268,32 @@ export function makeView(canvas,effects=null){
   hud?.close();if(mode)mode.follow=null;if(mode?.camera===3)mode.camera=0;
   driver?.stop();moving=false;scaleFactor=1;tour?.go(i);if(tour)firstLook();draw()
  }
+ async function photo(){
+  const target=tour,room=interior;
+  if(!renderer||!room||!target)return false;
+  await room.load();
+  if(destroyed||target!==tour||room!==interior||gl.isContextLost())return false;
+  driver?.stop();cancelRefine();moving=false;scaleFactor=1;
+  const previous=mode.hd;
+  mode.hd=true;capture=true;
+  let result;
+  try{
+   draw();
+   result=new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.965))
+  }finally{capture=false;mode.hd=previous;if(!previous)schedule()}
+  const data=await result;
+  if(!data||destroyed||target!==tour)return false;
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(data);link.download='HiriBegi-'+Date.now()+'.jpg';
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);return true
+ }
  function walk(enabled,notify,i=0){
   hud?.destroy();hud=null;moving=false;cancelRefine();
-  if(enabled&&!mode)mode=layoutState(g);
+  const looks=enabled&&book?collection(g,p.ambiente,book):null;
+  if(enabled&&!mode){
+   mode=layoutState(g);
+   const saved=looks?.list()[0];if(saved)applyLook(mode,saved)
+  }
   driver?.stop();driver=null;onMove=notify;slow=0;scaleFactor=1;down=null;
   cancelAnimationFrame(frame);frame=0;last=1;
   if(magicStart){
@@ -279,7 +304,7 @@ export function makeView(canvas,effects=null){
   tour=enabled?visitor(p,g,show?items:[],i,mode.closed,()=>mode?.camera===1):null;
   if(tour)firstLook();
   if(tour)hud=controls(canvas,g,mode,{
-   gl:!!renderer,eye:()=>tour.camera,
+   looks,photo,gl:!!renderer,eye:()=>tour.camera,
    textiles:i=>items.some(o=>o.room===g.rooms[i]?.n.id&&['bed','dining','sofa','rug'].includes(o.type)),
    hit:(x,y)=>interior?.hit(x,y,fp,mode),
    jump:i=>{mode.camera=0;jump(i)},

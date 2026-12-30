@@ -45,7 +45,7 @@ assert.equal(state.closed.size,0);
 assert.equal(state.camera,0);
 assert.equal(state.time,0);
 assert.ok(state.hd);
-assert.deepEqual(state.rooms[0],{light:false,blind:false,floor:0,fabric:0});
+assert.deepEqual(state.rooms[0],{light:false,blind:false,floor:0,fabric:0,paint:0});
 assert.equal(saved,JSON.stringify(p));
 
 const flat=rectangle(10,8);

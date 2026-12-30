@@ -1,3 +1,4 @@
+import {cleanLooks} from './ambientes.mjs';
 import clip from 'polygon-clipping';
 export {clip};
 export const names={neutral:'Estancia',live:'Salón',day:'Salón y cocina',bed:'Dormitorio',kitchen:'Cocina',bath:'Baño',wc:'Aseo',hall:'Entrada',study:'Estudio',laundry:'Lavadero',store:'Almacén'};
@@ -180,7 +181,8 @@ export function cleanSketch(p){
   if(!n.axis)return {id:n.id,kind:n.kind,name:n.name};
   return {id:n.id,axis:n.axis,...(n.axis==='a'?{a:n.a,b:n.b}:{t:n.t}),left:node(n.left),right:node(n.right)}
  }
- return {version:1,...(p.ambiente?{ambiente:p.ambiente}:{}),closed:true,ring:p.ring,tree:node(p.tree),holes:p.holes.map(({kind,p,width})=>({kind,p,width})),posts:p.posts,h:p.h,th:p.th}
+ const looks=cleanLooks(p.looks);
+ return {version:1,...(looks.length?{looks}:{}),...(p.ambiente?{ambiente:p.ambiente}:{}),closed:true,ring:p.ring,tree:node(p.tree),holes:p.holes.map(({kind,p,width})=>({kind,p,width})),posts:p.posts,h:p.h,th:p.th}
 }
 
 

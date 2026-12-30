@@ -38,9 +38,13 @@ async function request(code,body,query={},overrides={}){
  const key={id:first.id};
  assert.deepEqual((await request(200,null,key)).plano,plano);
  plano.h=2.8;plano.ambiente='oliva';
+ const {layoutKey}=await import('./web/ambientes.mjs');
+ const {compute}=await import('./web/trazo.mjs');
+ plano.looks=[{layout:layoutKey(compute(plano),plano.ambiente),title:'Atardecer',time:1,rooms:[[3,2,1,1,0]]}];
  const update={...data,...key,revision:1};
  assert.equal((await request(200,update)).revision,2);
  await request(409,update);
+ assert.ok(!JSON.stringify(row).includes('Atardecer'));
  assert.deepEqual((await request(200,null,key)).plano,plano);
  console.log('Proyectos privados, control de origen, guardado y conflictos correctos.');
 })().catch(err=>{console.error(err);process.exitCode=1});

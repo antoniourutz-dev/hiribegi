@@ -107,6 +107,27 @@ export function decorate(f,emit,H){
     add(i*W*.47,0,.005,.052,D,.049,oak,1)
    }
    add(0,0,y,W,D,.048,'#74543d',1,.012,.31);
+   if(w>.82){
+    const u=-.21*w;
+    add(u,-.028,.429,.149,.149,.162,'#c7ab8e',5,0,.39,0,0,'pot');
+    drum(u,-.028,.591,.093,.066,'#dbbb9d');
+    proxy=false;
+    // Dos libros y una ramita. Las hojas se recortan por encima de la boca del jarrón.
+    for(const i of [0,1]){
+     const px=w*.169+.009*i,z=.04-.028*i,py=.428+i*.035;
+     const cover=i?'#3e5b54':'#a5693a',a=i?.153:-.027;
+     for(const j of [0,.03])add(px,z,py+j,.232-i*.031,.298-i*.042,.005,cover,0,0,.21,0,0,'',a);
+     add(px,z,py+.005,.227-i*.031,.291-i*.042,.025,'#e1d4b8',0,0,.12,0,0,'',a)
+    }
+    for(const side of [-1,1]){
+     const h=side<0?.195:.245,lean=side*.37;
+     add(u+lean*h*.51,-.028,.624,.004,.004,h,'#536044',0,0,.1,0,-lean);
+     for(let i=0;i<6;i++){
+      const r=h*(.28+i*.132),dir=i%2?1:-1;
+      add(u+lean*r+dir*.016,-.026,.627+r,.051,.018,.062,i%3?'#5c7757':'#859875',0,0,.12,dir*.4,-dir*.65,'leaf',i*.43)
+     }
+    }
+   }
    return
   }
   for(const i of [-1,1])for(const j of [-1,1])drum(i*W*.399,j*D*.36,.006,.059,y,wood);

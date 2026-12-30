@@ -5,6 +5,7 @@ import {palettes} from './muebles.mjs';
 import {sofa} from './sofa.mjs';
 import {point,inside} from './trazo.mjs';
 
+import {sunlight} from './sol.mjs';
 import {lightingKit,pbrVertex,pbrFragment,lightVertex,lightFragment} from './luz.mjs';
 import {equipment} from './equipamiento.mjs';
 import {occupant,panels} from './persona.mjs';
@@ -25,6 +26,30 @@ function shade(hex){
   const value=new T.Color(hex).convertLinearToSRGB();colors.set(hex,value.toArray())
  }
  return colors.get(hex)
+}
+// Remate horizontal de los muros seccionados al retirar el techo.
+function section(g,p){
+ const y=Math.min(p.h-.14,2.24),positions=[];
+ for(const e of g.walls){
+  const half=(p.th+(e.s?0:.048))*.5;
+  function cap(a,b){
+   if(b<=a)return;
+   for(const [u,v] of [[a,1],[b,1],[b,-1],[a,1],[b,-1],[a,-1]]){
+    const [x,z]=point(e,u);
+    positions.push(x-e.v*half*v,y+.001,z+e.u*half*v)
+   }
+  }
+  let from=-half*.8;
+  for(const h of e.holes.slice().sort((a,b)=>a.a-b.a)){
+   const top=h.kind==='window'?(h.sill??.85)+(h.height||1.35):h.height||2.08;
+   if(h.kind!=='open'&&top<y)continue;
+   cap(from,h.a);from=h.b
+  }
+  cap(from,e.len+half*.8)
+ }
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ return new T.Mesh(geometry,new T.MeshBasicMaterial({color:'#53605c',side:T.DoubleSide}))
 }
 export function residence(p,g,items,refresh){
  const H=p.h,b=g.box;
@@ -132,7 +157,7 @@ export function residence(p,g,items,refresh){
   };
   const wall=(l,r,b=0,h=H)=>{
    if(r<=l||h<.002)return;
-   part(l,r,b,h,'#fffaf3');
+   part(l,r,b,h,'#fffaf3',t,0,0,-.31);
    if(!b){part(l,r,0,.094,'#d6cbbd',t+.028);part(l,r,.094,.012,'#fdfbf4',t+.032)}
    if(b+h>=H-.001){part(l,r,H-.06,.06,'#efe5d6',t+.018);part(l,r,H-.033,.033,'#fffaf1',t+.043)}
   };
@@ -244,11 +269,13 @@ export function residence(p,g,items,refresh){
   return motion
  }
  const tiles=finishes(),lighting=lightmap(g,p,items);
- const kit=lightingKit(g,H,lighting,tiles),uniforms=kit.uniforms;
+ const kit=lightingKit(g,H,lighting,tiles,items),uniforms=kit.uniforms;
+ const sun=sunlight(g,H,geo,uniforms);
  const mat=new T.ShaderMaterial({vertexShader:pbrVertex,fragmentShader:pbrFragment,uniforms});
  const quick=new T.ShaderMaterial({vertexShader:lightVertex,fragmentShader:lightFragment,uniforms});
  const scene=new T.Scene();scene.background=new T.Color('#c7e4ee');
  const mesh=new T.Mesh(geo,mat);mesh.matrixAutoUpdate=false;scene.add(mesh);
+ let cap=null;
  const gear=equipment(scene,items,uniforms,refresh,g);
  const body=occupant(scene),doors=panels(scene);
  const ray=new T.Raycaster();
@@ -274,15 +301,23 @@ export function residence(p,g,items,refresh){
   }
   if(!face)return;
   const j=face.face.a,k=geo.attributes.finish.getX(j),index=geo.attributes.tone.getW(j)-1;
+  if(geo.attributes.finish.getY(j)<0){
+   const q=face.point.clone().addScaledVector(face.face.normal,.06);
+   const id=g.rooms.findIndex(r=>contains(r,[q.x,q.z]));
+   if(id>=0)return {action:'paint',index:id}
+  }
   if(index<0)return;
   if(face.point.y<.025)return {action:'floor',index};
   if(k===3)return {action:'fabric',index};
   if(k===6)return {action:'blind',index};
   if(face.point.y>H-.16||geo.attributes.finish.getY(j)>1.1)return {action:'light',index}
  }
- return {scene,hit,
+ return {scene,hit,load:gear.load,
   quality(low){mesh.material=low?quick:mat},
   draw(renderer,cam,pose,eye,state,moving){
+   if(pose.cut&&!cap){cap=section(g,p);scene.add(cap)}
+   if(cap)cap.visible=!!pose.cut;
+   scene.background.set(pose.cut?'#f1f0eb':'#c7e4ee');
    const hd=state.hd&&!moving;
    const subset=viewSet(cam,state);
    const ready=gear.show(hd,state,visible.size?visible:null);
@@ -292,11 +327,13 @@ export function residence(p,g,items,refresh){
    kit.refresh(state,!!pose.cut);doors.sync(state);
    body.place(eye,!!pose.body,!moving,reduced);
    this.quality(!hd&&!pose.cut);
+   if(hd)sun.prepare(renderer,state);else uniforms.sunReady.value=0;
    kit.reflect(renderer,scene,cam,mesh,quick,hd&&!pose.cut);
    renderer.render(scene,cam)
   },
   dispose(){
-   gear.dispose();body.dispose();doors.dispose();kit.dispose();
+   if(cap){cap.geometry.dispose();cap.material.dispose()}
+   gear.dispose();body.dispose();doors.dispose();sun.dispose();kit.dispose();
    motion.dispose();geo.dispose();lighting.dispose();tiles.dispose();mat.dispose();quick.dispose()
   }
  }

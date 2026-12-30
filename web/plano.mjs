@@ -417,8 +417,19 @@ export function mount(host,ctx=null){
   if(k==='ideas'||k==='request'||k==='visit'){
    check(p.closed,'Cierra el contorno primero.');
    stopLive();
-   return gallery(root,p,next=>{commit(next,null,true);$('side').scrollTop=0},k==='request',k==='visit',()=>{
-    if(!view&&!destroyed)refresh()
+   let decorated=false;
+   return gallery(root,p,next=>{commit(p.looks?{...next,looks:p.looks}:next,null,true);$('side').scrollTop=0},k==='request',k==='visit',()=>{
+    if(!destroyed){if(!view)refresh();else if(decorated)panel()}
+   },{
+    label:cloud.linked?'Borrador y proyecto de Supabase':'En el borrador de este navegador',
+    read:()=>p.looks,
+    write(looks){
+     const next={...p,looks};
+     localStorage.setItem(key,JSON.stringify(next));
+     historyPut();p=next;decorated=true;example=false;cloud.change();
+     $('save').textContent='Guardado en este navegador';
+     return cloud.linked?'Guardado local · Revisa la sincronización en Proyectos':'Guardado en este navegador'
+    }
    })
   }
   if(k==='inside'){

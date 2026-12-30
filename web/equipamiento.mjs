@@ -1,7 +1,7 @@
 import * as T from './three.module.min.js';
 const source=name=>new URL('./materiales/'+name,import.meta.url).href;
 export function equipment(scene,items,uniforms,refresh,g){
- let dead=false,ready=false,loading=false;
+ let dead=false,ready=false,loading=null;
  const group=new T.Group(),sky=new T.HemisphereLight(0xfffaf4,0xab9d8c,2.1),sun=new T.DirectionalLight(0xffedd7,1.88);
  sun.position.set(-4,7,3);group.visible=false;scene.add(group,sky,sun);
  const resources=new Set(),chairs=new Map(),swatches=[0xffffff,0xecd6b6,0xc66636,0x406d91];
@@ -31,8 +31,9 @@ export function equipment(scene,items,uniforms,refresh,g){
   const {GLTFLoader}=await import('./GLTFLoader.mjs');
   if(dead)return;
   const model=new GLTFLoader(),surface=new T.TextureLoader();
-  const names={dining:'dining_chair_02',plant:'potted_plant_04',coffee:'modern_coffee_table_01'};
-  const needed=Object.keys(names).filter(k=>items.some(o=>o.type===k&&!o.model));
+  const names={vase:'ceramic_vase_02',dining:'dining_chair_02',plant:'potted_plant_04',coffee:'modern_coffee_table_01'};
+  const matches=(o,k)=>!o.model&&(k==='vase'?o.type==='coffee'&&o.w>.82:o.type===k);
+  const needed=Object.keys(names).filter(k=>items.some(o=>matches(o,k)));
   const jobs=needed.map(async k=>{
    const {scene:obj}=await model.loadAsync(source(names[k]+'.glb'));
    obj.traverse(n=>{if(n.isMesh){
@@ -41,7 +42,8 @@ export function equipment(scene,items,uniforms,refresh,g){
     n.material.roughness=k==='coffee'?.35:.65
    }});
    if(dead){release();return}
-   for(const f of items.filter(f=>!f.model&&f.type===k)){
+   for(const f of items.filter(f=>matches(f,k))){
+    if(k==='vase')prop(obj,f,.156,.156,.228,-.21*f.w,-.028,.427);
     if(k==='plant')prop(obj,f,f.w,f.d,Math.min(f.w*1.95,1.1));
     if(k==='coffee')prop(obj,f,f.d-.022,f.w-.032,.423,0,0,.005,Math.PI*.5);
     if(k==='dining')for(const i of [-1,1])for(const j of f.w>1.7?[-1,1]:[0])
@@ -54,7 +56,15 @@ export function equipment(scene,items,uniforms,refresh,g){
    if(dead)release();
    return tex
   });
-  const settled=await Promise.allSettled([...pics,...jobs]);if(dead)return;
+  const view=surface.loadAsync(source('patio.webp')).then(tex=>{
+   tex.flipY=false;texture(tex);if(dead)release();return tex
+  });
+  const [outside,...settled]=await Promise.allSettled([view,...pics,...jobs]);if(dead)return;
+  if(outside.status==='fulfilled'){
+   const t=outside.value,tiles=uniforms.tiles.value,canvas=tiles.image,ctx=canvas.getContext('2d'),d=canvas.width/3;
+   ctx.save();ctx.resetTransform();ctx.drawImage(t.image,0,d*2,d,d);ctx.restore();tiles.needsUpdate=true;
+   uniforms.street.value=t;uniforms.streetReady.value=1
+  }
   if(settled.slice(0,2).every(t=>t.status==='fulfilled')){
    const oak=settled[0].value,stone=settled[1].value;
    // Las mismas vetas y juntas a menor escala en el atlas de movimiento.
@@ -68,9 +78,9 @@ export function equipment(scene,items,uniforms,refresh,g){
   refresh()
  }
  return {load(){
-  if(loading||dead)return;
-  loading=true;
-  fetchModels().catch(()=>{ready=false})
+  if(dead)return;
+  loading??=fetchModels().catch(()=>{ready=false});
+  return loading
  },pick(ray){
   if(!group.visible)return;
   const hit=ray.intersectObjects(group.children.filter(o=>o.visible),true)[0];

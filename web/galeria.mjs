@@ -17,7 +17,7 @@ function map(g){
  ${g.walls.map(e=>`<path d="M${e.a}L${e.b}" stroke="#34584c" stroke-width="${t*.5}"/>`).join('')}
  <g id="eye"><path d="M0 0L1 -.6L1 .6Z" fill="#247a69" opacity=".3"/><circle r=".24" fill="#f2ae54" stroke="#15433a" stroke-width=".08"/></g></svg>`
 }
-export function gallery(root,plan,accept,ask=false,visit=false,onClose=null){
+export function gallery(root,plan,accept,ask=false,visit=false,onClose=null,book=null){
  const d=document.createElement('dialog');d.className='gallery';d.setAttribute('aria-label','Reformas en 3D');
  root.append(d);
  d.innerHTML='<div class="preparing">Preparando las distribuciones y el mobiliario…</div>';
@@ -177,7 +177,7 @@ export function gallery(root,plan,accept,ask=false,visit=false,onClose=null){
     },
     exit(){target={};all=original(plan,rates);ix=0;play()}
    });
-   view=makeView($('.gCanvas'),$('.spark'));
+   view=makeView($('.gCanvas'),$('.spark'),book);
    if(visit){
     render();const o=all[ix];view.build(o.p,o.g,o.items,true);
     enter();$('[data-g=expand]').click()

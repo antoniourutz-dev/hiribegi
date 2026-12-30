@@ -4,7 +4,7 @@ export const cameras=['Primera persona','Tercera persona','Gran angular','Desde 
 export const moments=['Día','Atardecer','Noche'];
 export const finishes=['Original','Roble','Piedra','Nogal'];
 export function layoutState(g){
- const rooms=g.rooms.map(()=>({light:false,blind:false,floor:0,fabric:0}));
+ const rooms=g.rooms.map(()=>({light:false,blind:false,floor:0,fabric:0,paint:0}));
  const doors=[];
  for(const e of g.walls)if(e.s)for(const h of e.holes)if(h.kind==='door')
   doors.push({e,h,a:g.rooms.indexOf(e.r),b:g.rooms.indexOf(e.s)});
@@ -20,7 +20,7 @@ export function layoutState(g){
   },
   reset(){
    state.camera=0;state.follow=null;state.time=0;closed.clear();state.hd=true;
-   for(const r of rooms)Object.assign(r,{light:false,blind:false,floor:0,fabric:0})
+   for(const r of rooms)Object.assign(r,{light:false,blind:false,floor:0,fabric:0,paint:0})
   }
  };
  return state
@@ -94,7 +94,7 @@ export function cameraPose(tour,state,p,g,items,aspect){
  const fov=clamp(2*Math.atan(.97/aspect)*180/Math.PI,62,86);
  if(state.camera!==1)state.follow=null;
  if(state.camera===3){
-  const b=g.box,cy=Math.max(b.d,b.w/aspect)*.96;
+  const b=g.box,cy=Math.max(b.d,b.w/aspect)*1.045+.25;
   return {x:b.x+b.w/2,z:b.y+b.d/2+.001,y:cy+2,aim:[b.x+b.w/2,0,b.y+b.d/2],fov:56,cut:true}
  }
  if(state.camera!==1)return {x,y,z,aim:[x+c,y+Math.tan(pitch),z+s],fov:state.camera===2?Math.min(109,fov+28):fov};
