@@ -8,8 +8,8 @@ export function tailor(){
   const b=new T.Bone();b.position.set(x,y,z);b.slot=bones.length;bones.push(b);parent?.add(b);return b
  }
  const root=bone(null,0,.917),chest=bone(root,0,.112),head=bone(chest,0,.456);
- const denim='#2c3846',welt='#364552',thread='#776152',skin='#c48764',hand='#cc916b';
- const linen='#76909d',cuff='#9badb4',edge='#536b79',hair='#412e23',leather='#eee9dd';
+ const denim='#303f51',welt='#39485a',thread='#956f52',skin='#c68663',hand='#d0916a';
+ const linen='#597668',cuff='#a1aca0',edge='#354b43',hair='#483528',leather='#eee9dd';
  function cut(b,color,rows,n=12,x=0,z=0,style,other){
   const base=positions.length/3;
   for(let j=0;j<rows.length;j++){
@@ -18,10 +18,13 @@ export function tailor(){
     const a=2*Math.PI*i/n,s=Math.sin(a),l=Math.cos(a);
     const v={x:x+shift+s*w,y:height,z:z+front+l*d,k};
     style?.(v,s,l,a,j);
-    if(b===head){v.y-=8;v.x*=1.048}
+    if(b===head){v.y-=21;v.x*=1.075}
     positions.push(v.x*.001,v.y*.001,v.z*.001);
     const cloth=color===linen||color===cuff||color===denim;
-    uv.push(cloth?(v.x+.52*v.z)/122:.5,cloth?v.y/122:.5);
+    // Atlas de tejido y cabello con coordenadas ligadas a la piel.
+    if(color===hair)uv.push(.5+.21*s+.047*Math.sin(2*a+.017*v.y),.754+(v.y-1532)*.00099);
+    else if(cloth)uv.push((v.x+.52*v.z)/141,.02+v.y*.000466);
+    else uv.push(.5,.71);
     c.set(color).multiplyScalar(v.k);
     colors.push(c.r,c.g,c.b);
     joints.push(b.slot,other?.slot||0,0,0);weights.push(1-mix,mix,0,0);
@@ -33,12 +36,17 @@ export function tailor(){
   }
   const top=base+n*(rows.length-1);
   // Segundo índice sobre la misma piel. Conserva todas las articulaciones.
-  const step=n>=40?4:n%2===0&&n>=8?2:1;
-  for(let i=0;i<n;i+=step){
-   const next=(i+step)%n;
-   for(let j=0;j<rows.length-1;j++){
+  const step=n>=64?8:n>=24?4:n>=12?3:n>=8?2:1;
+  // Los botones y los dedos individuales se funden a distancia de paseo.
+  const tiny=rows.length<=3&&rows[1][1]<=11;
+  const skip=tiny||n===7||n===6;
+  const rings=rows.map((row,j)=>j).filter(j=>!j||j===rows.length-1||n<12||j%2===1||rows[j][6]!==undefined);
+  if(!skip)for(let i=0;i<n;i+=step){
+   const next=i+step<n?i+step:0;
+   for(let h=1;h<rings.length;h++){
+    const j=rings[h-1],gap=(rings[h]-j)*n;
     const a=base+j*n+i,r=base+j*n+next;
-    light.push(a,r,a+n,r,r+n,a+n)
+    light.push(a,r,a+gap,r,r+gap,a+gap)
    }
    if(i&&next)light.push(base,base+next,base+i,top,top+i,top+next)
   }
@@ -48,9 +56,12 @@ export function tailor(){
   cut(b,color,[[y-h,w*.43,d*.43],[y,w,d],[y+h,w*.45,d*.45]],8,x,z)
  }
  const ripple=(v,s,l,a)=>{
-  const wave=Math.sin(7*a+.007*v.y)+.65*Math.sin(13*a+.013*v.y);
+  const crease=Math.sin(8*a+.025*v.y)*Math.exp(-((v.y-1075)**2)/10500);
+  const wave=Math.sin(7*a+.007*v.y)+.65*Math.sin(13*a+.013*v.y)+crease;
+  v.y+=crease*10+4*Math.sin(3*a)*Math.exp(-((v.y-1230)**2)/18000);
+  if(l<-.6&&v.y<1339)v.k*=1-.14*Math.exp(-((v.x-9)**2)/75)-.08*Math.exp(-((v.x+9)**2)/75);
   const k=1+wave*.018;
-  v.x*=k;v.z*=k;v.k*=1+.086*wave
+  v.x*=k;v.z*=k;v.k*=(1+.087*wave)*(.96+.04*Math.cos(a*2))
  };
  cut(root,denim,[[849,117,91,-8],[882,155,105,-9],[915,161,111,-9],[975,161,104],[1032,151,98]],24);
  cut(root,'#513728',[[984,161,107],[1016,158,105]],24);
@@ -62,11 +73,18 @@ export function tailor(){
   [1435,136,82,-3],[1458,72,65]],32,0,0,ripple,root);
  // Canesú, tapeta, costuras y cuello de una camisa de trabajo.
  cut(chest,linen,[[1179,10,3,-108],[1263,15,7,-126],[1337,16,6,-125]],12);
+ for(const side of [-1,1]){
+  const X=side*98;
+  cut(chest,linen,[[1211,16,3,106],[1230,46,5,106],[1311,48,5,105]],16,X,0,
+   (v,s)=>{v.z-=s*side*20});
+  detail(chest,'#75503a',X,1294,113,5,5,3);
+  detail(chest,thread,side*132,1016,-73,9,10,3)
+ }
  cut(chest,edge,[[1024,14,4,123],[1080,14,4,125],[1150,14,4,116],[1290,14,5,129],[1382,14,6,106],[1446,14,5,75]],8);
  for(const [y,z] of [[1090,128],[1160,121],[1230,126],[1300,131],[1370,114]])detail(chest,'#e1d7c3',1,y,z,5,5,3);
  cut(chest,skin,[[1424,66,59],[1466,57,59,5],[1503,53,56,10],[1560,60,55,17]],20,0,0,null,head);
  cut(chest,edge,[[1439,88,84],[1450,85,79],[1484,72,72]],24,0,0,(v,s,l)=>{v.y-=Math.max(0,l)*38});
- cut(chest,cuff,[[1440,95,89],[1444,95,89],[1479,79,79]],24,0,0,(v,s,l)=>{v.y-=Math.max(0,l)*38});
+ cut(chest,linen,[[1430,101,93],[1433,103,94],[1440,101,91],[1481,77,76]],24,0,0,(v,s,l)=>{v.y-=Math.max(0,l)*38});
  // Mentón, arco de la mandíbula, pómulos y frente.
  cut(head,skin,[[1501,23,21,80],[1509,40,47,59],[1531,61,72,37],[1558,70,83,27],
   [1588,77,91,23],[1612,77,94,19],[1632,75,97,16],[1660,75,98,12],
@@ -74,23 +92,35 @@ export function tailor(){
  cut(head,'#c5845e',[[1569,13,9,112],[1576,12,16,115],[1582,11,16,115],[1611,7,9,110]],10);
  detail(head,'#935347',0,1546,111,19,3,3);
  // La nuca se acorta progresivamente hacia las sienes.
- const roots=(s,l)=>1552+55*(1+l)+13*s*s+3*Math.sin(14*s);
+ const roots=(s,l)=>1565+50*(1+l)+10*s*s+4*Math.sin(9*s)+4*Math.cos(21*s);
  const locks=(v,s,l,a,j)=>{
   const t=[0,.07,.29,.58,.77,.914,.984,1][j];
   v.y=roots(s,l)*(1-t)+(1753-8*s)*t;
   const r=1+Math.sin(29*a+5*t)*.012+Math.cos(13*a+7*t)*.014;
   const curl=Math.sin(a*7+t*4)+.6*Math.cos(a*11+t*5);
-  v.x=v.x*r*1.065-11*t*t+2*curl;v.z=v.z*r+t*curl*3;v.y+=t*curl*2.7;
+  v.x=v.x*r*(.98+.11*t)-8*t*t+2*curl;v.z=v.z*r+t*curl*4;v.y+=t*curl*3.1;
+  if(j<3)v.k*=1.33-.124*j;
   v.k*=(.73+.22*curl);
   v.k*=(.73+.43*t)*(.95+.22*Math.sin(29*a+5*t)+.18*Math.cos(13*a+7*t))
  };
- cut(head,hair,[[0,73,99,10],[0,78,101,10],[0,84,108,8],[0,87,108,9],[0,85,101,12],[0,70,87,15],[0,45,56,17],[0,12,21,18]],80,0,0,locks);
+ cut(head,hair,[[0,75,97,15],[0,78,100,14],[0,83,104,10],[0,88,109,9],[0,89,107,13],[0,73,91,16],[0,45,56,17],[0,12,21,18]],96,0,0,locks);
+ // Mechones peinados hacia un lado, nacidos sobre la curva de la coronilla.
+ for(let i=0;i<33;i++){
+  const a=i*2.39996,l=Math.cos(a),r=Math.sin(a);
+  const rows=[.38,.55,.72,.86,.956].map((t,j)=>{
+   const s=[.6,1,.96,.78,.08][j],spread=[.925,1,1,.84,.475][j];
+   const phi=a+.48*t+.014*Math.sin(31*i);
+   return [roots(r,l)*(1-t)+(1758-8*r)*t+(j>2?2*Math.sin(i):0),11*s,10*s,
+    12+Math.cos(phi)*100*spread,Math.sin(phi)*84*spread-9*t*t,0,.81+.32*Math.sin(i*19)]
+  });
+  cut(head,hair,rows,6)
+ }
  const limbs=[];
  for(const side of [-1,1]){
   const X=side*91,A=side*207;
   const hip=bone(root,.091*side,0),knee=bone(hip,0,-.415),ankle=bone(knee,0,-.415);
-  const arm=bone(chest,side*.198,.345),elbow=bone(arm,side*.03,-.294);
-  limbs.push({hip,knee,ankle,arm,elbow});
+  const arm=bone(chest,side*.194,.345),elbow=bone(arm,side*.03,-.294),wrist=bone(elbow,side*.027,-.267);
+  limbs.push({hip,knee,ankle,arm,elbow,wrist});
   detail(head,skin,side*76,1580,16,13,32,18);
   detail(head,'#985f48',side*82,1581,18,8,21,11);
   detail(head,'#f3d9bb',side*30,1601,108,14,4,3);
@@ -114,16 +144,21 @@ export function tailor(){
   for(let j=0;j<4;j++)detail(ankle,'#faf6e9',X,74+j*7,128-j*16,31,3,6);
   cut(arm,linen,[[1002,49,48,1,side*35,1],[1043,53,55,2,side*35,1],[1079,54,55,0,side*32,.56],
    [1103,55,60,1,side*31,.2,.77],[1120,57,62,0,side*29,.08],[1160,56,63,1,side*26],
-   [1256,60,68,1,side*17],[1338,62,73,0,0],[1371,61,67,0,-side*4],[1401,45,50,0,-side*13],[1418,16,19,0,-side*21]],
+   [1256,60,68,1,side*17],[1338,62,73,0,0],[1371,63,69,0,-side*9],[1398,49,53,0,-side*21],[1413,25,31,0,-side*30]],
    16,A,0,(v,s,l,a,j)=>{v.k*=.96+.065*Math.sin(5*a+.6*j);if(j===3)v.y+=l*10},elbow);
   cut(elbow,cuff,[[988,46,49],[992,51,54],[1016,52,55],[1022,49,52,0,0,0,.74],[1029,54,57],[1049,54,57]],16,side*242);
   cut(elbow,skin,[[805,25,32,0,side*9],[845,29,34,0,side*8],[944,40,44,0,side*2],[1004,44,46]],14,side*242);
-  cut(elbow,hand,[[726,21,39],[754,24,44],[789,24,38],[816,24,31]],12,side*251);
+  if(side===1){
+   cut(elbow,'#382a23',[[828,30,36],[851,30,36]],16,249);
+   detail(elbow,'#d3ad79',278,840,1,6,19,19);
+   detail(elbow,'#142d31',282,840,1,5,16,16)
+  }
+  cut(wrist,hand,[[705,16,30],[726,21,39],[754,24,44],[789,24,38],[821,24,31]],12,side*251);
   for(let j=0;j<4;j++){
    const end=[668,653,650,661][j];
-   cut(elbow,hand,[[end,5,6,9,-side*15],[end+11,8,9,5,-side*11],[707,10,10],[743,11,11]],7,side*251,j*20-30)
+   cut(wrist,hand,[[end,5,6,9,-side*15],[end+11,8,9,5,-side*11],[707,10,10],[743,11,11]],7,side*251,j*20-30)
   }
-  detail(elbow,hand,side*240,747,43,15,41,17)
+  detail(wrist,hand,side*240,747,43,15,41,17)
  }
  const geometry=new T.BufferGeometry();
  for(const [key,array,size] of [['position',positions,3],['color',colors,3],['skinWeight',weights,4]])geometry.setAttribute(key,new T.Float32BufferAttribute(array,size));
@@ -134,10 +169,10 @@ export function tailor(){
  const data=new Uint8Array(128*128*4);
  for(let i=0;i<16384;i++){
   const x=i%128,y=i>>7;
-  const thread=u=>u<5?.62:u<9?.91:u===13?.52:u===16?.79:u>54&&u<69?1:.91;
-  const k=thread(x)*thread(y);
-  const a=255*k-(x+y)%2*19-9*(1+Math.sin(87*i));
-  data.set([a*.94,a*.97,a,255],i*4)
+  const cotton=238-13*((x+y)%3)-12*Math.sin(87*i)-9*Math.sin(x*92+y*.71);
+  const strand=186+42*Math.sin(2*x+Math.sin(y*.19+x*.12)*3)+27*Math.cos(5*x+y*.66);
+  const a=Math.round(y>=96?strand:y>88?255:cotton);
+  data.set([a,a,a,255],i*4)
  }
  const fabric=new T.DataTexture(data,128,128);
  fabric.wrapS=fabric.wrapT=T.RepeatWrapping;
@@ -148,19 +183,54 @@ export function tailor(){
  for(const [k,a] of Object.entries(geometry.attributes))simple.setAttribute(k,a);
  simple.setIndex(light);
  const mesh=new T.SkinnedMesh(geometry,material);
- mesh.frustumCulled=false;mesh.add(root);mesh.bind(new T.Skeleton(bones));
- function animate(eye,p,fast){
+ mesh.frustumCulled=false;mesh.renderOrder=-2;mesh.add(root);mesh.bind(new T.Skeleton(bones));
+ // Dos influencias por vértice. La paleta de matrices cabe en las constantes
+ // del sombreador. Se evita muestrear una textura de huesos durante el paseo.
+ mesh.skeleton.computeBoneTexture();
+ const quick=new T.ShaderMaterial({
+  vertexColors:true,
+  uniforms:{joints:{value:mesh.skeleton.boneMatrices.subarray(0,bones.length*16)},pattern:{value:fabric},light:{value:new T.Color()}},
+  vertexShader:`
+   uniform mat4 joints[${bones.length}];
+   uniform vec3 light;
+   varying vec3 vPaint;
+   varying vec2 vUV;
+   void main(){
+    mat4 skin=joints[int(skinIndex.x)]*skinWeight.x+joints[int(skinIndex.y)]*skinWeight.y;
+    vec3 n=normalize(mat3(skin)*normal);
+    vec3 paint=light*color*(.57+.20*n.y+.54*max(0.,dot(n,vec3(-.46,.82,.345))));
+    vPaint=sqrt(max(paint,vec3(.0)));vUV=uv;
+    gl_Position=projectionMatrix*viewMatrix*skin*vec4(position,1.);
+   }`,
+  fragmentShader:`
+   uniform sampler2D pattern;
+   varying vec3 vPaint;
+   varying vec2 vUV;
+   void main(){gl_FragColor=vec4(vPaint*sqrt(texture2D(pattern,vUV).rgb),1.);}`
+ });
+ function animate(eye,p,fast,state){
   mesh.geometry=fast?simple:geometry;
+  mesh.material=fast?quick:material;
+  if(fast){
+   quick.uniforms.light.value.set([0xfffaf3,0xffc494,0x829dd8][state.time]);
+   if(state.rooms[state.room]?.light)quick.uniforms.light.value.addScalar(.31)
+  }
   mesh.position.set(eye.x,0,eye.z);mesh.rotation.y=p.heading;
   root.position.set(p.sway,p.rise,0);
-  chest.rotation.set(p.lean,p.twist+p.gaze*.41,-p.sway*.94);
-  head.rotation.set(p.pitch-p.lean,p.gaze*.59-p.twist*.76,p.sway*.88);
-  limbs.forEach(({hip,knee,ankle,arm,elbow},i)=>{
+  root.rotation.y=p.hip;
+  const C=Math.cos(p.hip),S=Math.sin(p.hip);
+  chest.rotation.set(p.lean,p.twist+p.gaze*.41-p.hip,-p.sway*.8+p.roll);
+  head.rotation.set(p.pitch-p.lean+p.nod,p.gaze*.59-p.twist*.84,p.sway*.77-p.roll*.88);
+  limbs.forEach(({hip,knee,ankle,arm,elbow,wrist},i)=>{
    const l=p.legs[i];
-   hip.rotation.set(l.thigh,0,l.bank,'ZXY');knee.rotation.x=l.knee;
-   ankle.rotation.set(l.ankle,l.side*.08,-l.bank);
-   arm.rotation.set(l.arm,0,l.side*.007);elbow.rotation.x=l.elbow
+   // Contrarrotación de la cadera para no desplazar el pie de apoyo.
+   hip.position.set(l.side*.091*C,0,l.side*.091*S);
+   hip.rotation.set(l.thigh,-p.hip,l.bank,'YZX');knee.rotation.x=l.knee;
+   ankle.rotation.set(l.ankle,l.toe,-l.bank);
+   arm.rotation.set(l.arm,-l.side*.05,l.side*.018-p.roll*.5);elbow.rotation.x=l.elbow;
+   wrist.rotation.set(l.wrist,l.side*.081,-l.side*.028);
+   wrist.scale.y=fast?1.26:1
   })
  }
- return {mesh,animate,dispose(){mesh.skeleton.dispose();simple.dispose();geometry.dispose();material.dispose();fabric.dispose()}}
+ return {mesh,animate,dispose(){mesh.skeleton.dispose();simple.dispose();geometry.dispose();material.dispose();quick.dispose();fabric.dispose()}}
 }

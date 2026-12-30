@@ -1,3 +1,4 @@
+import {continuity} from './continuidad.mjs';
 import {contacts} from './oclusion.mjs';
 import {blanket,cushions,curtains,carpet} from './textil.mjs';
 import {visibility} from './visibilidad.mjs';
@@ -115,17 +116,26 @@ export function residence(p,g,items,refresh){
     const a=start+16*f;
     light.push(a,a+12,a+3,a+12,a+15,a+3)
    }
-  }else if(geo===round||geo===cone){
-   const n=geo===round?18:16;
+  }else if(geo===leaf||geo===pillow){
+   // Hojas y globos de las luminarias ocupan pocos píxeles al caminar.
+   const cols=geo===leaf?6:12,rows=geo===leaf?4:8;
    light=[];
-   const stride=geo===round?3:2;
+   for(let j=0;j<rows;j+=2)for(let i=0;i<cols;i+=2){
+    const b=start+j*(cols+1)+i,c=b+2*(cols+1);
+    if(j)light.push(b+2,b,c+2);
+    if(j+2<rows)light.push(b,c,c+2)
+   }
+  }else if(geo===round||geo===cone||geo===shadeForm){
+   const n=geo===round?18:geo===cone?16:24;
+   light=[];
+   const stride=geo===round?(w<.026?6:3):geo===shadeForm?3:2;
    for(let i=0;i<n;i+=stride){
     const j=i+stride,b=start+n+1;
     light.push(start+i,b+i,start+j,b+i,b+j,start+j);
     if(i>0&&j<n)light.push(start,start+i,start+j,b,b+j,b+i)
    }
   }
-  ranges.push({room:cluster,other,start:first,count:dest.length-first,proxy,light,
+  ranges.push({room:cluster,other,start:first,count:dest.length-first,proxy,light,box,
    fine:!flat&&kind!==6&&((Math.min(w,h,d)<.014&&Math.max(w,h,d)<.35)||Math.max(w,h,d)<.048)})
  }
  function box(x,z,w,d,y,h,color,a=0,kind=0,r=0,gloss=.1,tilt=0,roll=0,shape='',proxy=false){
@@ -165,11 +175,14 @@ export function residence(p,g,items,refresh){
     if(!cell.has(key))cell.set(key,j+first);
     remap.push(cell.get(key))
    }
-   const light=[];
+   const light=[],seen=new Set();
    for(let j=0;j<tri.length;j+=3){
     index.push(tri[j]+first,tri[j+1]+first,tri[j+2]+first);
     const a=remap[tri[j]],b=remap[tri[j+1]],c=remap[tri[j+2]];
-    if(a!==b&&a!==c&&b!==c)light.push(a,b,c)
+    if(a===b||a===c||b===c)continue;
+    const key=a<b&&a<c?[a,b,c]:b<c?[b,c,a]:[c,a,b];
+    const id=key.join(':');
+    if(!seen.has(id)){light.push(a,b,c);seen.add(id)}
    }
    range.light=light;return
   }
@@ -298,7 +311,7 @@ export function residence(p,g,items,refresh){
  const view=visibility(T,g,H,geo,ranges,index.length);
  const tiles=finishes(),lighting=lightmap(g,p,items);
  const kit=lightingKit(g,H,lighting,tiles,items),uniforms=kit.uniforms;
- const sun=sunlight(g,H,geo,uniforms),depth=contacts(uniforms);
+ const sun=sunlight(g,H,geo,uniforms),depth=contacts(uniforms),history=continuity(uniforms);
  const mat=new T.ShaderMaterial({vertexShader:pbrVertex,fragmentShader:pbrFragment,uniforms});
  const quick=new T.ShaderMaterial({vertexShader:lightVertex,fragmentShader:lightFragment,uniforms});
  const economy=new T.ShaderMaterial({defines:{ECONOMY:1},vertexShader:lightVertex,fragmentShader:economyFragment,uniforms});
@@ -342,35 +355,41 @@ export function residence(p,g,items,refresh){
   if(k===3)return {action:'fabric',index}
  }
  return {scene,hit,load:gear.load,
-  quality(level){mesh.material=level<2?economy:level===2?quick:mat},
+  quality(level){mesh.material=level===0?economy:level<3?quick:mat},
   draw(renderer,cam,pose,eye,state,moving,tier,job){
    if(pose.cut&&!cap){cap=section(g,p);scene.add(cap)}
    if(cap)cap.visible=!!pose.cut;
    scene.background.set(pose.cut?'#f1f0eb':'#c7e4ee');
    const hd=state.hd&&!moving;
    if(!pose.cut)view.update(cam,state.closed);
-   const ready=gear.show(hd||state.hd&&tier>=3,state,pose.cut?null:view,moving);
+   const ready=gear.show(state.hd,state,pose.cut?null:view,moving,tier,renderer,cam);
    if(state.hd)gear.load();
    geo.setDrawRange(0,index.length+(ready?0:mobile.length));
    mesh.geometry=pose.cut?geo:view.select(ready,!hd&&tier<2);
    kit.refresh(state,!!pose.cut);doors.sync(state);
-   body.place(eye,pose.step,moving&&tier<3);
+   body.place(eye,pose.step,moving&&tier<3,state);
    this.quality(hd||pose.cut?3:state.hd?tier:0);
    if(hd)sun.prepare(renderer,state);else sun.reuse(state);
+   history.use(cam,state,moving&&tier>0,tier);
+   const saveLight=()=>{
+    if(hd&&!pose.cut&&(tier>0||state.motion===2))history.capture(renderer,cam,state,eye);
+    else history.invalidate()
+   };
    // En reposo cada pase deja que la GPU se vacíe antes de aceptar el
    // siguiente. Un solo gesto descarta todo lo que aún no se ha enviado.
    if(job)return [
     ()=>kit.reflect(renderer,scene,cam,mesh,quick,hd&&!pose.cut,job),
-    ()=>depth.bake(renderer,scene,cam,hd&&!pose.cut,job),
-    ()=>{job.resize();renderer.render(scene,cam)}
+    ()=>{history.invalidate();depth.bake(renderer,scene,cam,hd&&!pose.cut,job)},
+    ()=>{job.resize();renderer.render(scene,cam);saveLight()}
    ];
    kit.reflect(renderer,scene,cam,mesh,quick,hd&&!pose.cut);
    depth.bake(renderer,scene,cam,hd&&!pose.cut);
-   renderer.render(scene,cam)
+   renderer.render(scene,cam);
+   if(hd)saveLight()
   },
   dispose(){
    if(cap){cap.geometry.dispose();cap.material.dispose()}
-   gear.dispose();body.dispose();doors.dispose();sun.dispose();depth.dispose();kit.dispose();
+   gear.dispose();body.dispose();doors.dispose();sun.dispose();depth.dispose();history.dispose();kit.dispose();
    view.dispose();geo.dispose();lighting.dispose();tiles.dispose();mat.dispose();quick.dispose();economy.dispose()
   }
  }

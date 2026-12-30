@@ -61,32 +61,64 @@ export function portals(T,g,H){
 
 // Un único dibujo indexado. Solo cambia el índice cuando un objeto entra o sale del campo.
 export function visibility(T,g,H,geo,ranges,split){
- const view=portals(T,g,H),motion=new T.BufferGeometry();
- for(const [key,a] of Object.entries(geo.attributes))motion.setAttribute(key,a);
- const src=geo.index.array;
- const buffer=new T.BufferAttribute(new src.constructor(src.length),1).setUsage(T.DynamicDrawUsage);
- motion.setIndex(buffer);
- geo.computeBoundingSphere();motion.boundingSphere=geo.boundingSphere;
+ const view=portals(T,g,H),src=geo.index.array;
+ geo.computeBoundingSphere();
+ // No sobrescribir el índice que todavía utiliza la GPU. El conjunto de
+ // posiciones, UV y normales sigue compartido por los tres turnos.
+ const pool=[];
+ let motion=null,cursor=0;
+ function next(){
+  cursor=(cursor+1)%3;
+  if(pool[cursor])return pool[cursor];
+  const draw=new T.BufferGeometry();
+  for(const [key,a] of Object.entries(geo.attributes))draw.setAttribute(key,a);
+  draw.setIndex(new T.BufferAttribute(new src.constructor(src.length),1).setUsage(T.StreamDrawUsage));
+  draw.boundingSphere=geo.boundingSphere;
+  return pool[cursor]=draw
+ }
  const point=new T.Vector3(),position=geo.attributes.position;
  for(const r of ranges){
   const box=new T.Box3(),start=r.start+(r.proxy?split:0);
   r.tri=src.subarray(start,start+r.count);
   for(const i of r.tri)box.expandByPoint(point.fromBufferAttribute(position,i));
-  r.bounds=box.expandByScalar(.032)
+  r.bounds=box.expandByScalar(.032);
+  // En cada caja se pueden descartar de tres a cinco caras enteras antes
+  // de enviar los vértices. Usar sus planos reales también en muros oblicuos.
+  if(r.box){
+   const light=r.light||r.tri;
+   r.faces=[];
+   for(let j=0;j<36;j+=6){
+    const a=new T.Vector3().fromBufferAttribute(position,light[j]);
+    const b=new T.Vector3().fromBufferAttribute(position,light[j+1]);
+    const c=new T.Vector3().fromBufferAttribute(position,light[j+2]);
+    r.faces.push(new T.Plane().setFromCoplanarPoints(a,b,c))
+   }
+  }
  }
  let short=false;
+ const eye=new T.Vector3();
  function select(models,low){
   let change=low!==short;short=low;
   for(const r of ranges){
    const active=!(models&&r.proxy)&&!(low&&r.fine)&&
     (view.test(r.bounds,r.room)||(r.other>=0&&view.test(r.bounds,r.other)));
+   if(low&&active&&r.faces){
+    let mask=0;
+    for(let i=0;i<6;i++)if(r.faces[i].distanceToPoint(eye)>=-.002)mask|=1<<i;
+    if(mask!==r.mask){r.mask=mask;change=true}
+   }
    if(active!==r.visible){r.visible=active;change=true}
   }
-  if(change){
+  if(change||!motion){
+   motion=next();const buffer=motion.index;
    let count=0;
    for(const r of ranges)if(r.visible){
     const src=short&&r.light?r.light:r.tri;
-    buffer.array.set(src,count);count+=src.length
+    if(short&&r.faces){
+     for(let i=0;i<6;i++)if(r.mask&(1<<i)){
+      for(let j=i*6;j<i*6+6;j++)buffer.array[count++]=src[j]
+     }
+    }else{buffer.array.set(src,count);count+=src.length}
    }
    buffer.clearUpdateRanges();
    if(count)buffer.addUpdateRange(0,count);
@@ -95,5 +127,5 @@ export function visibility(T,g,H,geo,ranges,split){
   }
   return motion
  }
- return {...view,select,dispose(){motion.dispose()}}
+ return {...view,update(cam,closed){eye.copy(cam.position);view.update(cam,closed)},select,dispose(){pool.forEach(m=>m.dispose())}}
 }

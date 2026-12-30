@@ -1,3 +1,4 @@
+import {reproject} from './continuidad.mjs';
 import {ambientGLSL} from './oclusion.mjs';
 import {sunlightGLSL} from './sol.mjs';
 import * as T from './three.module.min.js';
@@ -56,17 +57,22 @@ const common=`
   return vec3(.82,.71,.55);
  }
 `;
-export const pbrVertex=`
+const historyVertex=`
+ uniform mat4 previousMatrix;
+ varying vec4 vPrevious;
+`;
+export const pbrVertex=historyVertex+`
  attribute vec4 tone;
  attribute vec2 finish;
  varying vec3 vTint,vPos,vN;
  varying vec2 vUV;
  varying float vKind,vGloss,vZone;
  void main(){
+  vPrevious=previousMatrix*vec4(position,1.);
   vPos=position;vN=normal;vTint=tone.rgb;vUV=uv;vKind=finish.x;vGloss=finish.y;vZone=tone.a;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }`;
-export const pbrFragment=common+sunlightGLSL+ambientGLSL+`
+export const pbrFragment=common+sunlightGLSL+ambientGLSL+'\n#define HAS_CONTACTS\n'+reproject+`
  uniform sampler2D street;
  uniform sampler2D contactField;
  uniform float streetReady;
@@ -192,11 +198,11 @@ export const pbrFragment=common+sunlightGLSL+ambientGLSL+`
   if(kind==3.||kind==8.)radiance*=.96+.04*sat(noise*2.);
   vec3 c=pow(radiance*1.32/(vec3(1.)+radiance*.44),vec3(.462));
   c=c*(1.055-.055*c);
-  gl_FragColor=vec4(clamp(c,.0,1.),1.);
+  gl_FragColor=vec4(recover(clamp(c,.0,1.)),1.);
  }`;
 // La navegación ligera conserva la posición del sol, el exterior y los acabados.
  // El mapa solar se lee una vez por fragmento y solo se recalcula al parar.
-export const lightVertex=common+`
+export const lightVertex=common+historyVertex+`
  attribute vec4 tone;
  attribute vec2 finish;
  uniform float customized,surfaceReady;
@@ -214,6 +220,7 @@ export const lightVertex=common+`
   float k=finish.x;
   vec3 base=tone.rgb;
   vec4 opts=vec4(0.);
+  vPrevious=previousMatrix*vec4(position,1.);
   vFloor=coords(position+normal*.044);
   float paint=0.;
   if(customized>.5)opts=roomData(vFloor,tone.a,paint);
@@ -232,10 +239,17 @@ export const lightVertex=common+`
   vUV=uv;
   if(vSun>.5&&surfaceReady>.5)vUV*=k==4.?1.52:1.18;
   float lit=.874+dot(normal,vec3(-.095,.13,.06))+.02*max(normal.y,0.);
+  if(k==3.)lit*=.91+.135*max(normal.y,0.)+.06*abs(normal.x);
+  if(finish.y<0.)lit*=.88+.12*smoothstep(.0,.32,min(position.y,height-position.y));
   if(normal.y<-.95)lit=.92;
   vPaint=base*lit;
   if(customized>.5){
    vec3 light=baseLight(textureLod(irradiance,vFloor,0.),opts);
+   if(opts.r>.5){
+    vec4 spark=textureLod(sources,vFloor,0.);
+    float dz=position.y-height*spark.a;
+    light+=vec3(1.,.58,.26)*spark.b/(1.+dz*dz*3.);
+   }
    vPaint*=.20+.8*sqrt(light);
   }
   #ifndef ECONOMY
@@ -243,6 +257,7 @@ export const lightVertex=common+`
   vWindow=vec3(0.);
   #endif
   if(k==6.){
+   vPrevious.w=-1.;
    vec3 dir=cameraPosition-position;
    vec3 through=vec3(dot(dir.xz,vec2(normal.z,-normal.x)),dir.y,dot(dir,normal));
    #ifdef ECONOMY
@@ -271,7 +286,7 @@ export const economyFragment=`
   if(vSun>.5)light=textureLod(lighting,vFloor,1.).rgb*1.17;
   gl_FragColor=vec4(albedo*vPaint*light,1.);
  }`;
-export const lightFragment=`
+export const lightFragment=reproject+`
  uniform sampler2D tiles;
  uniform sampler2D lighting;
  uniform sampler2D sunDepth;
@@ -289,7 +304,7 @@ export const lightFragment=`
    float d=textureLod(sunDepth,vRay.xy,0.).r;
    light*=1.+vRay.w*.72*step(vRay.z-.00035,d);
   }
-  gl_FragColor=vec4(albedo*vPaint*light,1.);
+  gl_FragColor=vec4(recover(albedo*vPaint*light),1.);
  }`;
 
 // La distancia a la huella y la altura del mobiliario determinan la oclusión de la pared.

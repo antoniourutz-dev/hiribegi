@@ -9,36 +9,51 @@ const levels=[
 ];
 export function pacing(){
  let level=2,cost=0,good=0,load=0,slow=false;
+ const frames=new Float32Array(120);
+ let pos=0,n=0,profile=-1;
  return {
   get tier(){return level},
   get slow(){return slow},
   // No cambiar continuamente el tamaño de los buffers. Solo al superar un umbral sostenido.
   get wait(){return slow?690:level===0?460:level===1?260:110},
   get stillPixels(){return slow?420000:[680000,1024000,1510000,1970000,1970000][level]},
-  scale(w,h,dpr){
-   const {scale,pixels}=slow?{scale:.41,pixels:76000}:levels[level];
+  // El modo manual fija el sombreado. Los píxeles se siguen adaptando si hay presión.
+  quality(mode=0){return mode===2?4:mode===1?0:level},
+  scale(w,h,dpr,mode=0){
+   const target=mode===2?Math.max(2,level):mode===1?Math.min(1,level):level;
+   const {scale,pixels}=slow&&mode!==2?{scale:.41,pixels:76000}:levels[target];
    return Math.min(scale*Math.min(dpr,1.45),Math.sqrt(pixels/(w*h)))
   },
   probe(elapsed,ready){
    // La primera perspectiva se dibuja antes de recibir gestos.
    if(!ready||elapsed>92){level=0;good=cost=0}
   },
-  sample(dt){
+  // Solo intervalos con desplazamiento, en memoria y sin telemetría.
+  report(id){
+   if(profile!==id||n<16)return null;
+   const samples=frames.slice(0,n).sort();
+   const total=samples.reduce((a,b)=>a+b,0);
+   return {fps:Math.round(n*1000/total),p95:Math.round(samples[Math.ceil(.95*n)-1]),n}
+  },
+  sample(dt,id=0){
    if(dt<=0||dt>900)return;
+   if(profile!==id){profile=id;pos=n=0}
+   frames[pos]=dt;pos=(pos+1)%frames.length;n=Math.min(frames.length,n+1);
    if(level===0){
     load=Math.min(8,Math.max(0,load+(dt>42?2:dt<24?-1:0)));
     if(load>=6)slow=true;
     if(!load&&good>=20)slow=false
    }
    cost=Math.max(0,cost+(dt>55?4:dt>29?2:-1));
-   good=dt<21?good+1:0;
+   good=dt<21?good+1:Math.max(0,good-(dt>35?6:2));
    if(cost>=4){
     level=Math.max(0,level-(dt>62?2:1));good=cost=0
    }else if(good>=(level<2?36:90)){
     level=Math.min(level+1,levels.length-1);cost=good=load=0;slow=false
    }
   },
-  pause(){good=cost=0}
+  // Varios gestos breves también aportan información sobre el dispositivo.
+  pause(){cost=0;good=Math.floor(good*.85)}
  }
 }
 // No bloquear el hilo ni acumular fotogramas de una posición ya superada.

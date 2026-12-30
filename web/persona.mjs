@@ -16,11 +16,11 @@ export function occupant(scene){
   shadow.frustumCulled=false;scene.add(shadow)
  }
  const mat=new T.Object3D();
- function place(eye,p,fast){
+ function place(eye,p,fast,state){
   if(!figure){if(!p)return;init()}
   figure.mesh.visible=shadow.visible=!!p;
   if(!p)return;
-  figure.animate(eye,p,fast);
+  figure.animate(eye,p,fast,state);
   const c=Math.cos(p.heading),s=Math.sin(p.heading);
   mat.rotation.set(-Math.PI/2,p.heading,0,'YXZ');
   function contact(i,x,z,w,d){

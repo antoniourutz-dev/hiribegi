@@ -56,7 +56,7 @@ assert.ok(walker.camera.x<5.7&&walker.camera.x>5.4);
 console.log('Luz por estancia, puertas, paso entre muebles, cámaras y restauración comprobados.');
 
 import * as T from 'three';
-import {portals} from './web/visibilidad.mjs';
+import {portals,visibility} from './web/visibilidad.mjs';
 state.camera=0;
 tour.camera.pitch=-.16;
 const lens=pose(0);assert.ok(lens.shift>0);assert.equal(lens.aim[1],lens.y);
@@ -95,3 +95,27 @@ for(let i=0;i<360;i++){
 }
 assert.equal(JSON.stringify(p),saved);
 console.log('Seguimiento en 360°, puerta abierta y cerrada, columnas y colocación de la lámpara verificados.');
+
+// El recorrido móvil conserva cada triángulo orientado al usuario, también en
+// un muro oblicuo y después de varios cambios entre reposo y movimiento.
+{
+ const wall=new T.BoxGeometry(1.7,2.4,.15).rotateY(.42).translate(3,1.2,3);
+ const visible=visibility(T,g,p.h,wall,[{room:-1,box:true,start:0,count:36}],36);
+ const vertex=i=>new T.Vector3().fromBufferAttribute(wall.attributes.position,i);
+ for(let i=0;i<80;i++){
+  const a=i*Math.PI/40;
+  cam.position.set(3+2*Math.cos(a),1.4,3+2*Math.sin(a));cam.lookAt(3,1.2,3);
+  visible.update(cam,new Set());
+  const low=visible.select(true,true);
+  assert.ok(low.drawRange.count===6||low.drawRange.count===12);
+  const kept=new Set(low.index.array.slice(0,low.drawRange.count));
+  for(let k=0;k<36;k+=3){
+   const ids=wall.index.array.slice(k,k+3);
+   const plane=new T.Plane().setFromCoplanarPoints(...Array.from(ids,vertex));
+   if(plane.distanceToPoint(cam.position)>0)for(const id of ids)assert.ok(kept.has(id))
+  }
+  if(i%5===0)assert.equal(visible.select(true,false).drawRange.count,36)
+ }
+ visible.dispose();wall.dispose()
+}
+console.log('Caras visibles del muro oblicuo comprobadas desde 80 ángulos.');

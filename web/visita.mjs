@@ -87,8 +87,8 @@ export function visitor(p,g,items,start=0,closed=new Set(),follow=()=>false){
   }
   cut(at,e.len)
  }
- function boom(yaw,max){
-  const {x,z}=camera,u=-Math.cos(yaw),v=-Math.sin(yaw);
+ function boom(yaw,max,x=camera.x,z=camera.z){
+  const u=-Math.cos(yaw),v=-Math.sin(yaw);
   let nearest=max;
   function clip(x,z,dx,dz,a,b,h){
    if(Math.abs(dx)<1e-8){if(x<a||x>b)return;dx=1e-9}

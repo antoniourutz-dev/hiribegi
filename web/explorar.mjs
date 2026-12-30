@@ -156,6 +156,13 @@ export function controls(canvas,g,state,options){
   let html=`<h3>${esc(tab===0?'Cámara':tab===3?'Mis ambientes':name)}<button data-act="close" aria-label="Cerrar">×</button></h3>`;
   if(tab===0){
    html+=cameras.map((s,k)=>btn('cam'+k,s,state.camera===k?'Activa':'',state.camera===k)).join('');
+   if(options.gl){
+    html+='<span class="caption">Calidad al caminar</span><div class="styles speed" role="group" aria-label="Calidad al caminar">'+
+     ['Auto','Fluida','Máxima'].map((name,k)=>btn('motion'+k,name,'',state.motion===k)).join('')+'</div>';
+    html+='<small>'+['El detalle se adapta al ritmo del dispositivo.','Reduce el trabajo gráfico durante el paseo.','Mantiene materiales y modelos completos. Puede ir más lenta.'][state.motion]+'</small>'
+    const report=options.report?.();
+    if(report)html+='<small>Ritmo reciente · '+report.fps+' fps estimados<br>El 95 % de los intervalos entre imágenes fue de '+report.p95+' ms o menos.</small>'
+   }
    if(options.gl)html+=btn('hd','Detalle al parar',state.hd?'Alto':'Ligero',state.hd)+btn('photo','Descargar foto sin controles');
    html+='<span class="caption">Velocidad al caminar</span><div class="styles speed">'+['Paseo','Normal','Rápido'].map((name,k)=>btn('pace'+k,name,'',state.pace===speeds[k])).join('')+'</div>';
    if(options.gl)html+=btn('straight','Verticales rectas',state.straight?'Sí':'No',state.straight);
@@ -278,7 +285,10 @@ export function controls(canvas,g,state,options){
    note=moments[state.time]
   }else if(action==='light'){r.light=!r.light;note=r.light?'Luz encendida':'Luz apagada'}
   else if(action==='blind'){r.blind=!r.blind;note=r.blind?'Persianas bajadas':'Persianas subidas'}
-  else if(action==='hd'){state.hd=!state.hd;note=state.hd?'Detalle alto':'Detalle ligero'}
+  else if(/^motion[012]$/.test(action)){
+   state.motion=Number(action.at(-1));if(state.motion===2)state.hd=true
+  }
+  else if(action==='hd'){state.hd=!state.hd;if(!state.hd&&state.motion===2)state.motion=0;note=state.hd?'Detalle alto':'Detalle ligero'}
   else if(action==='reset'){state.reset();note='Visita restaurada'}
   else if(action.startsWith('door')){
    const d=state.doors[Number(action.slice(4))];

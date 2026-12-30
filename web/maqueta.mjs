@@ -22,7 +22,7 @@ export function makeView(canvas,effects=null,book=null){
  const cycle=gait(),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let animating=false;
  const budget=pacing(),gpu=queue(gl);
- let lastPresent=0,previousPose='',lastSize='',presented=false;
+ let lastPresent=0,lastX,lastZ,lastYaw,lastPitch,lastSize='',presented=false;
  let interior,driver,delay=0,idle=0,dirty=0,destroyed=false;
  let passes=null,capture=false,moving=false,mode=null,hud=null,preview=false,refine=0,probe=0;
  let tour=null,fitted=[],items=[],item=null,segments=[],show=true,magicFrame=0,magicStart=0,onMove=null;
@@ -214,7 +214,7 @@ export function makeView(canvas,effects=null,book=null){
   // a la resolución final de reposo.
   const navigating=moving||(preview&&!defer);
   const ratio=capture?Math.min(2048/Math.max(W,H),Math.sqrt(2359296/(W*H))):
-   renderer&&tour&&navigating?budget.scale(W,H,devicePixelRatio||1):
+   renderer&&tour&&navigating?budget.scale(W,H,devicePixelRatio||1,preview?0:mode.motion):
    Math.min(2,(devicePixelRatio||1)*(renderer&&tour?1.24:1),Math.sqrt((tour&&renderer?mode.hd?budget.stillPixels:budget.tier<2?295000:610000:1550000)/(W*H)));
   const w=Math.max(1,Math.round(W*ratio)),h=Math.max(1,Math.round(H*ratio));
   function resize(){
@@ -245,7 +245,7 @@ export function makeView(canvas,effects=null,book=null){
    }
    fp.position.set(pose.x,pose.y,pose.z);
    fp.lookAt(...pose.aim);
-   const result=interior.draw(renderer,fp,pose,eye,mode,navigating,preview?0:budget.tier,
+   const result=interior.draw(renderer,fp,pose,eye,mode,navigating,preview&&!defer?0:budget.quality(mode.motion),
     defer?{width:w,height:h,resize}:null);
    gpu.submitted();return result
   }
@@ -277,7 +277,7 @@ export function makeView(canvas,effects=null,book=null){
   else cancelRefine()
  }
  function firstLook(){
-  cancelRefine();lastPresent=0;previousPose='';budget.pause();
+  cancelRefine();lastPresent=0;budget.pause();
   preview=!!renderer&&mode.hd;
   if(preview){
    const start=performance.now();
@@ -332,8 +332,9 @@ export function makeView(canvas,effects=null,book=null){
   if(renderer&&enabled&&!interior)prepareInterior();
   tour=enabled?visitor(p,g,show&&renderer?fitted:show?items:[],i,mode.closed,()=>mode?.camera===1):null;
   if(tour)firstLook();
+  const profile=()=>mode.camera*6+mode.motion*2+Number(mode.hd);
   if(tour)hud=controls(canvas,g,mode,{
-   looks,photo,stick:(x,y)=>driver?.stick(x,y),gl:!!renderer,eye:()=>tour.camera,
+   looks,photo,report:()=>budget.report(profile()),stick:(x,y)=>driver?.stick(x,y),gl:!!renderer,eye:()=>tour.camera,
    textiles:i=>items.some(o=>o.room===g.rooms[i]?.n.id&&['bed','dining','sofa','rug'].includes(o.type)),
    hit:(x,y)=>interior?.hit(x,y,fp,mode),
    jump:i=>{mode.camera=0;jump(i)},
@@ -348,22 +349,23 @@ export function makeView(canvas,effects=null,book=null){
   });
   if(tour)driver=navigator3D(tour,now=>{
    if(mode.camera===3)mode.camera=0;
-   if(!moving){lastPresent=0;previousPose='';presented=false}
+   if(!moving){lastPresent=0;presented=false}
    moving=true;
    const {x,z,yaw,pitch}=tour.camera;
    // En una pared no hay fotogramas nuevos que presentar.
-   const pose=x+' '+z+' '+yaw+' '+pitch;
-   if(presented&&pose===previousPose&&!animating)return false;
+   if(presented&&x===lastX&&z===lastZ&&yaw===lastYaw&&pitch===lastPitch&&!animating){
+    lastPresent=0;return false
+   }
 
-   if(lastPresent)budget.sample(now-lastPresent);
-   previousPose=pose;lastPresent=now;presented=true;
+   if(lastPresent)budget.sample(now-lastPresent,profile());
+   lastX=x;lastZ=z;lastYaw=yaw;lastPitch=pitch;lastPresent=now;presented=true;
    draw();return animating
   },settle,()=>mode.pace*(mode.camera===1?.79:1),()=>{
    if(preview)cancelRefine();
-   const ready=gpu.ready(moving&&presented);
+   const ready=gpu.ready(true);
    if(!ready&&!moving)budget.probe(0,false);
    return ready
-  });
+  },cancelRefine);
   if(renderer&&(enabled||group.children.length))draw();else build(p,g,items)
  }
  canvas.onpointerdown=e=>{if(down)return;down=e;canvas.setPointerCapture(e.pointerId)};

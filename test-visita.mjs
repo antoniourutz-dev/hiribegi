@@ -137,3 +137,57 @@ assert.ok(pressure.slow&&pressure.stillPixels<500000);
 for(let i=0;i<46;i++)pressure.sample(16);
 assert.ok(!pressure.slow&&pressure.tier===1);
 console.log('Apoyo, recuperación, giro y cambios de velocidad comprobados con 1000 fases de marcha.');
+
+import {stepClock} from './web/movimiento.mjs';
+const reloj=stepClock();
+const spike=reloj.sample(51);
+assert.ok(spike<29&&spike>16);
+let total=spike;
+for(let i=0;i<12;i++){
+ const ms=reloj.sample(17);assert.ok(ms>=17&&ms<24);total+=ms
+}
+assert.ok(Math.abs(total-255)<.01);
+assert.ok(reloj.sample(807)<30);
+assert.equal(reloj.sample(17),17);
+reloj.reset();
+let angle=0;
+const controlGiro=steering({move(){},look(x){angle+=x}});
+controlGiro.drag(.6,0);controlGiro.drag(.7,0);
+for(let i=0;i<90;i++){
+ const start=angle;controlGiro.advance(1/60);
+ assert.ok(angle>=start&&angle-start<.11)
+}
+assert.ok(Math.abs(angle-1.3)<.00025);
+const adaptive=pacing();
+adaptive.probe(210,false);
+assert.equal(adaptive.quality(0),0);assert.equal(adaptive.quality(2),4);
+const phone=[390,844,3];
+assert.ok(adaptive.scale(...phone,2)>adaptive.scale(...phone));
+for(let i=0;i<52;i++)adaptive.sample(i%11===6?26:16);
+assert.equal(adaptive.quality(0),1);
+assert.equal(adaptive.quality(1),0);
+console.log('Picos aislados, giro táctil acumulado y recuperación del detalle verificados.');
+
+const local=pacing();
+for(let i=0;i<120;i++)local.sample(i<12?40:16,6);
+assert.deepEqual(local.report(6),{fps:54,p95:40,n:120});
+assert.equal(local.report(0),null);
+for(let i=0;i<12;i++)local.sample(16,6);
+assert.equal(local.report(6).p95,16);
+local.sample(16,7);assert.equal(local.report(7),null);
+
+// Al faltar cuatro cuadros, repartir el pico antes de enviar el siguiente.
+let yaw=0,itemsDrawn=0,freeGpu=true;
+const waitGpu=navigator3D({move(){},look(x){yaw+=x}},()=>{itemsDrawn++;return false},()=>{},()=>1,()=>freeGpu);
+waitGpu.drag(.52,0);
+const started=performance.now();
+next(started+8);
+freeGpu=false;
+const previous=yaw;
+for(let i=1;i<=4;i++)next(started+8+16*i);
+assert.equal(yaw,previous);assert.equal(itemsDrawn,1);
+freeGpu=true;next(started+88);
+assert.ok(yaw-previous<=.1661);
+for(let i=0;i<36;i++)next(started+104+i*16);
+assert.ok(Math.abs(yaw-.52)<.0003);
+waitGpu.stop();

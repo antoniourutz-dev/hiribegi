@@ -9,7 +9,7 @@ export function layoutState(g){
  for(const e of g.walls)if(e.s)for(const h of e.holes)if(h.kind==='door')
   doors.push({e,h,a:g.rooms.indexOf(e.r),b:g.rooms.indexOf(e.s)});
  const closed=new Set();
- const state={rev:0,camera:0,time:0,rooms,doors,closed,room:0,hd:true,pace:1,straight:true,
+ const state={rev:0,camera:0,time:0,rooms,doors,closed,room:0,hd:true,motion:0,pace:1,straight:true,
   nearby(i){return doors.filter(d=>d.a===i||d.b===i)},
   windows(i){return g.walls.some(e=>e.r===g.rooms[i]&&e.holes.some(h=>h.kind==='window'))},
   toggle(d,eye){
@@ -19,7 +19,7 @@ export function layoutState(g){
    closed.add(d.h);return true
   },
   reset(){
-   state.camera=0;state.follow=null;state.time=0;closed.clear();state.hd=true;state.pace=1;state.straight=true;
+   state.camera=0;state.follow=null;state.time=0;closed.clear();state.hd=true;state.motion=0;state.pace=1;state.straight=true;
    for(const r of rooms)Object.assign(r,{light:false,blind:false,floor:0,fabric:0,paint:0})
   }
  };
@@ -114,11 +114,14 @@ export function cameraPose(tour,state,p,g,items,aspect){
  if(state.follow){
   const dt=clamp(now-state.follow.at,1,80);
   const ahead=clamp((yaw-state.follow.yaw)*125/dt,-.36,.36);
-  // Anticipar las esquinas antes de que el objetivo choque contra el marco.
-  if(Math.abs(ahead)>.005){
-   for(const t of [.33,.67,1]){
-    const distance=tour.boom(yaw+t*ahead,wish);
-    reach=Math.min(reach,distance+(available-distance)*t*.83)
+  // Mirar también hacia la próxima posición al cruzar el hueco de lado.
+  // El límite de la posición actual prevalece incluso al retroceder.
+  const dx=x-state.follow.x,dz=z-state.follow.z;
+  const horizon=Math.min(155/dt,.22/Math.max(.0001,Math.hypot(dx,dz)));
+  if(Math.abs(ahead)>.005||Math.hypot(dx,dz)>.0005){
+   for(const t of [.25,.5,.75,1]){
+    const distance=tour.boom(yaw+t*ahead,wish,x+dx*t*horizon,z+dz*t*horizon);
+    reach=Math.min(reach,distance+(available-distance)*t*.88)
    }
   }
   if(reach>state.follow.reach)
@@ -126,7 +129,7 @@ export function cameraPose(tour,state,p,g,items,aspect){
  }
  const extending=available-reach>.006;
  if(!extending)reach=available;
- state.follow={at:now,reach,yaw};
+ state.follow={at:now,reach,yaw,x,z};
  // En un pasillo el objetivo se eleva sobre el hombro y sigue mirando al frente.
  const near=clamp((1.66-reach)/1.44,0,1),blend=near*near*(3-2*near);
  const lift=clamp(1.81+.245*blend-pitch*.4,1.42+.5*blend,p.h-.12);
